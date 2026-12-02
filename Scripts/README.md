@@ -116,6 +116,30 @@ If path, takes long-distance trips from that path.
 The zone system of the long-distance trips in path must match the baseline data
 in `2018_zonedata` directory.
 
+### `SEASON`
+
+Name of a season (e.g. `"weekday_autumn"`, `"weekend_autumn"`).
+It must match a folder in `Scripts/parameters/`.
+Leave it empty (`""`) to use only the basic parameters.
+
+A season folder overrides only some of the basic parameters.
+Anything not given there is taken from the basic version:
+
+- `<purpose>.json` (e.g. `hb_work.json`) is merged onto
+  `parameters/demand/<purpose>.json`.
+  The file name must match a file in `parameters/demand`.
+  Only these keys may be given:
+  `generation`, `tour_generation`, `sec_dest_rate`,
+  `impedance_share`, `demand_share`.
+- `time_periods.json` (optional) overrides `volume_factors`
+  (in `parameters/assignment.py`) and `demand_share` and
+  `backup_demand_share` (in `parameters/departure_time.py`).
+
+Nested blocks are merged key by key, so you can give only the
+parts that change (e.g. only `generation.has_car`).
+Numbers and lists replace the basic value as a whole.
+Any other key stops the model run with an error.
+
 ### `FREIGHT_MATRIX_PATH`
 
 If specified, take freight demand matrices from path.
