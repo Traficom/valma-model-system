@@ -60,7 +60,7 @@ class LogitModelTest(unittest.TestCase):
             parameters = json.loads(file.read_text("utf-8"))
             attempt_calibration(parameters)
             pur.name = parameters["name"]
-            if parameters["name"] == "hb_work":
+            if parameters["name"] == "hb_work_blue":
                 args = (pur, parameters, zd, zd, resultdata)
                 model = (DestModeModel(*args)
                     if parameters["struct"] == "dest>mode"

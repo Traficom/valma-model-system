@@ -72,7 +72,7 @@ class DepartureTimeTest(unittest.TestCase):
         dtm.add_demand(dem)
 
         dem.purpose = Purpose()
-        dem.purpose.name = "hb_work"
+        dem.purpose.name = "hb_work_blue"
         dem.purpose.sec_dest_rates = {}
         dem.purpose.demand_share = {
             "transit": {

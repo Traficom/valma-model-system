@@ -3,14 +3,14 @@
     "orig": "source",
     "dest": "other",
     "source": [
-        "hb_work"
+        "hb_work_blue"
     ],
     "generation_area": "domestic",
     "attraction_area": "domestic",
     "struct": "mode>dest",
     "gen_model": "rate",
     "generation": {
-        "hb_work": 0.0674
+        "hb_work_blue": 0.0674
     },
     "sec_dest_rate": {
         "car_driver": 1.0846,

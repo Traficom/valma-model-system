@@ -100,6 +100,7 @@ class ZoneData:
         car_shares.index = self.zone_numbers
         self.share["sh_bev"] = car_shares["bev"]
         self.share["sh_phev"] = car_shares["phev"]
+        self["pop_other"] = self["population"] - self["pop_higher"]
         self.share["sh_icev"] = 1 - car_shares.sum(axis=1)
         self.share["share_female"] = pandas.Series(
             0.5, self.zone_numbers, dtype=numpy.float32)

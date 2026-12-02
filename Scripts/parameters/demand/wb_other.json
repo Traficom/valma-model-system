@@ -3,7 +3,7 @@
     "orig": "source",
     "dest": "other",
     "source": [
-        "hb_work",
+        "hb_work_blue",
         "hb_edu_basic",
         "hb_edu_student"
     ],
@@ -12,7 +12,7 @@
     "struct": "mode>dest",
     "gen_model": "rate",
     "generation": {
-        "hb_work": 0.1104,
+        "hb_work_blue": 0.1104,
         "hb_edu_basic": 0.0287,
         "hb_edu_student": 0.0319
     },
