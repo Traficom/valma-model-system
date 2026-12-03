@@ -371,6 +371,12 @@ volume_factors["aux_transit"] = volume_factors["transit"]
 years_average_day_factor = 0.85
 # Factor for converting day traffic into 7:00-22:00 traffic
 share_7_22_of_day = 0.9
+# Factors for expanding truck demand to account for missing transports
+truck_expansion_factors = {
+    "truck": 1.88,
+    "semi_trailer": 1.1,
+    "trailer_truck": 1.37,
+}
 # Effective headway as function of actual headway
 effective_headway = {
     (0, 10): lambda x: 1.1*x,
