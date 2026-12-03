@@ -15,6 +15,7 @@
     "COST_DATA_FILE": "",
     "TRADE_DEMAND_FILE": "",
     "LONG_DIST_DEMAND_FORECAST": "base",
+    "PARAMETERS_VERSION": "",
     "ITERATIONS": 15,
     "LOGISTICS_ITERATIONS": 0,
     "MAX_GAP": 1.0,

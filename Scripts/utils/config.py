@@ -81,6 +81,7 @@ def create_config(config: dict):
         "END_ASSIGNMENT_ONLY": False,
         "CAR_END_ASSIGNMENT_ONLY": False,
         "LONG_DIST_DEMAND_FORECAST": None,
+        "PARAMETERS_VERSION": None,
         "FREIGHT_MATRIX_PATH": None,
         "MODE_DEST_CALIBRATION_FILE": None,
         "MUNICIPALITY_CALIBRATION_FILE": None,

@@ -13,6 +13,7 @@ from assignment.assignment_period import AssignmentPeriod
 from assignment.mock_assignment import MockAssignmentModel
 
 import utils.log as log
+from utils.parameters_version import deep_merge, load_purpose_overrides
 import assignment.departure_time as dt
 from datahandling.resultdata import ResultsData
 from datahandling.zonedata import ZoneData
@@ -62,6 +63,10 @@ class ModelSystem:
     freight_matrices_path: Path (optional)
         Directory path where freight demand is found.
         If None, freight demand is taken from base matrices.
+    parameters_version: str (optional)
+        Name of parameters version folder (e.g. "weekday_autumn") whose
+        purpose parameters override those in `parameters/demand`.
+        If None or empty, only basic parameters are used.
     """
 
     def __init__(self,
@@ -74,7 +79,8 @@ class ModelSystem:
                  mode_dest_calibration_path: Optional[str] = None,
                  municipality_calibration_path: Optional[str] = None,
                  long_dist_matrices_path: Optional[Path] = None,
-                 freight_matrices_path: Optional[Path] = None):
+                 freight_matrices_path: Optional[Path] = None,
+                 parameters_version: Optional[str] = None):
         self.ass_model = cast(Union[MockAssignmentModel,EmmeAssignmentModel], assignment_model) #type checker hint
         self.zone_numbers: numpy.ndarray = self.ass_model.zone_numbers
 
@@ -131,8 +137,14 @@ class ModelSystem:
         foreign_purposes = []
         purpose_names = []
         dest_choice_modes = set()
+        version_overrides = load_purpose_overrides(parameters_version)
         for file in parameters_path.glob("*.json"):
-            specification = json.loads(file.read_text("utf-8"))
+            base_specification = json.loads(file.read_text("utf-8"))
+            base_time_periods = sorted(
+                {tp for m in base_specification["impedance_share"].values()
+                 for tp in m})
+            specification = deep_merge(
+                base_specification, version_overrides.get(file.name, {}))
             dest_choice_modes.update(specification["destination_choice"] or [])
             for dummies in mode_dummies.values():
                 for subarea in dummies:
@@ -163,6 +175,14 @@ class ModelSystem:
                     home_based_purposes.append(purpose)
                 else:
                     other_purposes.append(purpose)
+            elif base_time_periods == sorted(assignment_model.time_periods):
+                # Purpose was dropped because of parameters version overrides
+                log.warn(
+                    f"Purpose {purpose.name} with parameters version "
+                    + "overrides is not "
+                    + f"used, as its time periods {required_time_periods} "
+                    + "do not match assignment time periods "
+                    + f"{sorted(assignment_model.time_periods)}")
         for mode in municip_calib:
             if mode not in dest_choice_modes:
                 log.warn(

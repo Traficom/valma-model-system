@@ -1,0 +1,14 @@
+{
+    "volume_factors": {
+        "transit": {
+            "aht": 0.123
+        }
+    },
+    "demand_share": {
+        "external": {
+            "icev": {
+                "aht": [0.3, 0.0]
+            }
+        }
+    }
+}
