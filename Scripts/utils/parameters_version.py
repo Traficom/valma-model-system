@@ -1,7 +1,8 @@
-"""Season-specific parameter overrides.
+"""Parameter overrides from an alternative parameters version.
 
-A season is a folder ``parameters/<season>/`` (e.g. ``weekday_autumn``)
-that overrides a subset of the basic model parameters:
+A parameters version is a folder ``parameters/<parameters_version>/``
+(e.g. ``weekday_autumn``) that overrides a subset of the basic model
+parameters:
 
 - ``<purpose>.json`` files are recursively merged onto the
   corresponding ``parameters/demand/<purpose>.json`` file.
@@ -11,7 +12,8 @@ that overrides a subset of the basic model parameters:
   ``parameters.departure_time.demand_share`` / ``backup_demand_share``.
   Only keys in `TIME_PERIOD_OVERRIDE_KEYS` may be given.
 
-Anything not given in the season folder is kept from the basic version.
+Anything not given in the parameters version folder is kept from the
+basic version.
 """
 import json
 from pathlib import Path
@@ -24,7 +26,7 @@ PARAMETERS_PATH = Path(__file__).parents[1] / "parameters"
 BASE_DEMAND_FOLDER = "demand"
 TIME_PERIODS_FILE = "time_periods.json"
 
-# Keys in purpose specification files that a season may override
+# Keys in purpose specification files that a parameters version may override
 PURPOSE_OVERRIDE_KEYS = frozenset({
     "generation",
     "tour_generation",
@@ -32,7 +34,7 @@ PURPOSE_OVERRIDE_KEYS = frozenset({
     "impedance_share",
     "demand_share",
 })
-# Top-level keys in time_periods.json that a season may override
+# Top-level keys in time_periods.json that a parameters version may override
 TIME_PERIOD_OVERRIDE_KEYS = frozenset({
     "volume_factors",
     "demand_share",
@@ -68,20 +70,22 @@ def deep_update(target: Dict[str, Any], override: Dict[str, Any]):
             target[key] = val
 
 
-def season_path(season: Optional[str],
+def parameters_version_path(parameters_version: Optional[str],
                 parameters_path: Path = PARAMETERS_PATH) -> Optional[Path]:
-    """Return path to season folder, or None if no season is set.
+    """Return path to parameters version folder.
+
+    Returns None if no parameters version is set.
 
     Raises
     ------
     ValueError
-        If season folder does not exist
+        If parameters version folder does not exist
     """
-    if not season:
+    if not parameters_version:
         return None
-    path = Path(parameters_path) / season
-    if season == BASE_DEMAND_FOLDER or not path.is_dir():
-        msg = f"Season parameter folder '{path}' not found."
+    path = Path(parameters_path) / parameters_version
+    if parameters_version == BASE_DEMAND_FOLDER or not path.is_dir():
+        msg = f"Parameters version folder '{path}' not found."
         log.error(msg)
         raise ValueError(msg)
     return path
@@ -90,24 +94,24 @@ def season_path(season: Optional[str],
 def _check_keys(file: Path, data: Dict[str, Any], allowed: frozenset):
     disallowed = set(data) - allowed
     if disallowed:
-        msg = (f"Season file {file} contains parameters that cannot be "
-               + f"overridden: {sorted(disallowed)}. "
+        msg = (f"Parameters version file {file} contains parameters "
+               + "that cannot be overridden: {sorted(disallowed)}. "
                + f"Allowed: {sorted(allowed)}.")
         log.error(msg)
         raise ValueError(msg)
 
 
-def load_purpose_overrides(season: Optional[str],
+def load_purpose_overrides(parameters_version: Optional[str],
                            parameters_path: Path = PARAMETERS_PATH
                            ) -> Dict[str, Dict[str, Any]]:
-    """Read season-specific purpose parameter overrides.
+    """Read version-specific purpose parameter overrides.
 
     Parameters
     ----------
-    season : str or None
-        Season name (folder name under `parameters_path`)
+    parameters_version : str or None
+        Parameters version name (folder name under `parameters_path`)
     parameters_path : Path (optional)
-        Folder containing `demand` and season folders
+        Folder containing `demand` and parameters version folders
 
     Returns
     -------
@@ -117,7 +121,7 @@ def load_purpose_overrides(season: Optional[str],
         value : dict
             Parameters to be merged onto basic purpose specification
     """
-    path = season_path(season, parameters_path)
+    path = parameters_version_path(parameters_version, parameters_path)
     if path is None:
         return {}
     base_files = {f.name for f
@@ -127,28 +131,30 @@ def load_purpose_overrides(season: Optional[str],
         if file.name == TIME_PERIODS_FILE:
             continue
         if file.name not in base_files:
-            msg = (f"Season file {file} does not match any file in "
+            msg = (f"Parameters version file {file} does not match "
+                   + "any file in "
                    + f"'{BASE_DEMAND_FOLDER}' parameter folder.")
             log.error(msg)
             raise ValueError(msg)
         data = json.loads(file.read_text("utf-8"))
         _check_keys(file, data, PURPOSE_OVERRIDE_KEYS)
         overrides[file.name] = data
-    log.info(f"Using season parameters: {season} (purpose overrides: "
+    log.info(f"Using parameters version: {parameters_version} "
+             + "(purpose overrides: "
              + f"{', '.join(Path(f).stem for f in overrides) or 'none'})")
     return overrides
 
 
-def apply_time_period_overrides(season: Optional[str],
+def apply_time_period_overrides(parameters_version: Optional[str],
                                 parameters_path: Path = PARAMETERS_PATH):
     """Override time-period parameters in parameter modules in place.
 
-    Reads `time_periods.json` from season folder (if it exists) and merges
-    it onto `parameters.assignment.volume_factors` and
+    Reads `time_periods.json` from parameters version folder (if it
+    exists) and merges it onto `parameters.assignment.volume_factors` and
     `parameters.departure_time.demand_share` / `backup_demand_share`.
     Must be called before assignment and demand models are initialized.
     """
-    path = season_path(season, parameters_path)
+    path = parameters_version_path(parameters_version, parameters_path)
     if path is None:
         return
     file = path / TIME_PERIODS_FILE
@@ -165,5 +171,5 @@ def apply_time_period_overrides(season: Optional[str],
     }
     for key, override in data.items():
         deep_update(targets[key], override)
-        log.info(f"Season {season}: overriding {key} "
-                 + f"for {', '.join(override)}")
+        log.info(f"Parameters version {parameters_version}: "
+                 + f"overriding {key} for {', '.join(override)}")

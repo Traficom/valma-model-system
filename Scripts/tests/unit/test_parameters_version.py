@@ -8,9 +8,9 @@ from pathlib import Path
 
 import parameters.assignment as assignment_param
 import parameters.departure_time as departure_time_param
-from utils.season import (
+from utils.parameters_version import (
     deep_merge, load_purpose_overrides, apply_time_period_overrides,
-    season_path, PARAMETERS_PATH)
+    parameters_version_path, PARAMETERS_PATH)
 
 
 class DeepMergeTest(unittest.TestCase):
@@ -32,14 +32,14 @@ class DeepMergeTest(unittest.TestCase):
         self.assertEqual(base, base_copy)
 
 
-class SeasonFolderTest(unittest.TestCase):
+class ParametersVersionFolderTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.path = Path(self._tmp.name)
         (self.path / "demand").mkdir()
         (self.path / "demand" / "hb_work.json").write_text(
             json.dumps({"name": "hb_work"}), "utf-8")
-        (self.path / "test_season").mkdir()
+        (self.path / "test_version").mkdir()
         self._volume_factors = copy.deepcopy(assignment_param.volume_factors)
         self._demand_share = copy.deepcopy(departure_time_param.demand_share)
 
@@ -59,35 +59,35 @@ class SeasonFolderTest(unittest.TestCase):
             assignment_param.volume_factors["transit"])
 
     def _write(self, name, data):
-        (self.path / "test_season" / name).write_text(
+        (self.path / "test_version" / name).write_text(
             json.dumps(data), "utf-8")
 
-    def test_no_season(self):
-        self.assertIsNone(season_path(None))
-        self.assertIsNone(season_path(""))
+    def test_no_parameters_version(self):
+        self.assertIsNone(parameters_version_path(None))
+        self.assertIsNone(parameters_version_path(""))
         self.assertEqual(load_purpose_overrides("", self.path), {})
 
-    def test_unknown_season(self):
+    def test_unknown_parameters_version(self):
         with self.assertRaises(ValueError):
-            load_purpose_overrides("no_such_season", self.path)
+            load_purpose_overrides("no_such_version", self.path)
         with self.assertRaises(ValueError):
-            season_path("demand", self.path)
+            parameters_version_path("demand", self.path)
 
     def test_purpose_overrides(self):
         self._write("hb_work.json", {"generation": {"has_car": {"a": 1}}})
-        overrides = load_purpose_overrides("test_season", self.path)
+        overrides = load_purpose_overrides("test_version", self.path)
         self.assertEqual(
             overrides, {"hb_work.json": {"generation": {"has_car": {"a": 1}}}})
 
     def test_disallowed_key(self):
         self._write("hb_work.json", {"mode_choice": {}})
         with self.assertRaises(ValueError):
-            load_purpose_overrides("test_season", self.path)
+            load_purpose_overrides("test_version", self.path)
 
     def test_unmatched_file(self):
         self._write("hb_wrok.json", {"generation": {}})
         with self.assertRaises(ValueError):
-            load_purpose_overrides("test_season", self.path)
+            load_purpose_overrides("test_version", self.path)
 
     def test_time_period_overrides(self):
         self._write("time_periods.json", {
@@ -95,8 +95,8 @@ class SeasonFolderTest(unittest.TestCase):
             "demand_share": {"external": {"icev": {"aht": [0.3, 0.0]}}},
         })
         # time_periods.json is not treated as a purpose file
-        self.assertEqual(load_purpose_overrides("test_season", self.path), {})
-        apply_time_period_overrides("test_season", self.path)
+        self.assertEqual(load_purpose_overrides("test_version", self.path), {})
+        apply_time_period_overrides("test_version", self.path)
         vf = assignment_param.volume_factors
         self.assertEqual(vf["transit"]["aht"], 0.123)
         self.assertEqual(vf["transit"]["pt"], self._volume_factors["transit"]["pt"])
@@ -109,11 +109,11 @@ class SeasonFolderTest(unittest.TestCase):
     def test_time_period_disallowed_key(self):
         self._write("time_periods.json", {"time_periods": {}})
         with self.assertRaises(ValueError):
-            apply_time_period_overrides("test_season", self.path)
+            apply_time_period_overrides("test_version", self.path)
 
-    def test_shipped_season_folders_are_valid(self):
-        for season in ("weekday_autumn", "weekend_autumn"):
-            load_purpose_overrides(season, PARAMETERS_PATH)
+    def test_shipped_parameters_versions_are_valid(self):
+        for parameters_version in ("weekday_autumn", "weekend_autumn"):
+            load_purpose_overrides(parameters_version, PARAMETERS_PATH)
 
 
 if __name__ == "__main__":

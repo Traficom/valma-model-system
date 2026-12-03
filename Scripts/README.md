@@ -116,13 +116,13 @@ If path, takes long-distance trips from that path.
 The zone system of the long-distance trips in path must match the baseline data
 in `2018_zonedata` directory.
 
-### `SEASON`
+### `PARAMETERS_VERSION`
 
-Name of a season (e.g. `"weekday_autumn"`, `"weekend_autumn"`).
+Name of a parameters version (e.g. `"weekday_autumn"`, `"weekend_autumn"`).
 It must match a folder in `Scripts/parameters/`.
 Leave it empty (`""`) to use only the basic parameters.
 
-A season folder overrides only some of the basic parameters.
+A parameters version folder overrides only some of the basic parameters.
 Anything not given there is taken from the basic version:
 
 - `<purpose>.json` (e.g. `hb_work.json`) is merged onto

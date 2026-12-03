@@ -1,8 +1,8 @@
-# Season parameters: weekend_autumn
+# Parameters version: weekend_autumn
 
 The parameters in this folder override the basic model parameters
-when `SEASON` is set to `"weekend_autumn"` in `dev-config.json`
-(or `--season weekend_autumn` is given to `valma_travel.py`).
+when `PARAMETERS_VERSION` is set to `"weekend_autumn"` in `dev-config.json`
+(or `--parameters-version weekend_autumn` is given to `valma_travel.py`).
 Anything not given here is taken from the basic version.
 
 - `<purpose>.json`: merged onto `../demand/<purpose>.json`.
@@ -24,4 +24,4 @@ Example `hb_leisure.json`:
 }
 ```
 
-See `Scripts/README.md` (section `SEASON`) for details.
+See `Scripts/README.md` (section `PARAMETERS_VERSION`) for details.

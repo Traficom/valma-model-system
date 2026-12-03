@@ -5,7 +5,7 @@ import shutil
 
 import utils.config
 import utils.log as log
-from utils.season import apply_time_period_overrides
+from utils.parameters_version import apply_time_period_overrides
 from assignment.emme_assignment import EmmeAssignmentModel
 from assignment.mock_assignment import MockAssignmentModel
 from assignment.assignment_period import AssignmentPeriod
@@ -61,8 +61,8 @@ def main(args):
                 zone_data_file))
 
     # Override time-period parameters (volume factors, demand shares)
-    # with season-specific ones, before any model is initialized
-    apply_time_period_overrides(args.season)
+    # with version-specific ones, before any model is initialized
+    apply_time_period_overrides(args.parameters_version)
 
     # Choose and initialize the Traffic Assignment (supply)model
     kwargs = {
@@ -109,7 +109,8 @@ def main(args):
                   base_matrices_path, result_data_folder, ass_model, args.submodel,
                   args.mode_dest_calibration_file, args.municipality_calibration_file,
                   long_dist_matrices_path, freight_matrices_path)
-    model = ModelSystem(*model_args, season=args.season)
+    model = ModelSystem(
+        *model_args, parameters_version=args.parameters_version)
     log_extra["status"]["results"] = model.mode_share
 
     # Run traffic assignment simulation for N iterations,
@@ -322,10 +323,11 @@ if __name__ == "__main__":
         type=str,
         help="Path to file containing municipality calibration data"),
     parser.add_argument(
-        "--season",
+        "--parameters-version",
         type=str,
-        help=("Name of season (e.g. 'weekday_autumn'). Parameters found in "
-              + "Scripts/parameters/<season>/ override the basic "
+        help=("Name of parameters version (e.g. 'weekday_autumn'). "
+              + "Parameters found in "
+              + "Scripts/parameters/<parameters_version>/ override the basic "
               + "parameters. If empty, only basic parameters are used.")),
     parser.add_argument(
         "--iterations",
