@@ -95,7 +95,7 @@ def _check_keys(file: Path, data: Dict[str, Any], allowed: frozenset):
     disallowed = set(data) - allowed
     if disallowed:
         msg = (f"Parameters version file {file} contains parameters "
-               + "that cannot be overridden: {sorted(disallowed)}. "
+               + f"that cannot be overridden: {sorted(disallowed)}. "
                + f"Allowed: {sorted(allowed)}.")
         log.error(msg)
         raise ValueError(msg)

@@ -1,0 +1,18 @@
+{
+    "name": "hb_work",
+    "generation": {
+        "no_car": {
+            "age_18_29": 0.2,
+            "age_30_49": 0.3
+        },
+        "has_car": {
+            "age_18_29": 0.25,
+            "age_30_49": 0.4
+        }
+    },
+    "impedance_share": {
+        "walk": {
+            "pt": [1.0, 1.0]
+        }
+    }
+}
