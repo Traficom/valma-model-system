@@ -105,10 +105,6 @@ class ResultsData:
             Description of data
         """
         rows = sum(df.count().sum() for df in data.values())
-        if rows > 1_000_000:
-            msg = f"Skip export for {filename} as there are more than 1M rows."
-            log.warn(msg)
-            return
         stacked_matrices = pandas.concat(
              {(description, key): df.stack() for key, df in data.items()},
             names=["purpose", "mode", "orig", "dest"])

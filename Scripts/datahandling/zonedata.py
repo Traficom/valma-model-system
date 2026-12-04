@@ -14,6 +14,9 @@ from datatypes.zone import Zone, ZoneAggregations, WeightedAverage
 from models.logit import divide
 
 
+_RESULT_COLS = "aggregate_results_"
+
+
 class ZoneData:
     """Container for zone data read from input file.
 
@@ -73,7 +76,8 @@ class ZoneData:
             data_path, self.zone_numbers, zone_mapping, data_type)
         self.mapping = mapping
         demand_aggs = ["municipality", "county", "submodel", "calibration_area", "pt_authority"]
-        result_aggs = demand_aggs + [key for key in data if "aggregate_results_" in key]
+        result_aggs = demand_aggs + [
+            key for key in data if _RESULT_COLS in key]
         self.demand_aggs = ZoneAggregations(data[demand_aggs])
         self.result_aggs = ZoneAggregations(data[result_aggs])
         for col in data:
@@ -402,6 +406,11 @@ def read_zonedata(path: Path,
         data = pandas.DataFrame(
             [record["properties"] for record in colxn],
             columns=list(colxn.schema["properties"]))
+    for key in [key for key in data if _RESULT_COLS in key]:
+        unique_values = data[key].nunique()
+        if unique_values > 500:
+            log.warn(f"Skip {key} that has over 500 unique values")
+            data.drop(columns=key, inplace=True)
     data.set_index("zone_id", inplace=True)
     if data.index.hasnans:
         msg = "Row with only spaces or tabs in file {}".format(path)
@@ -418,7 +427,8 @@ def read_zonedata(path: Path,
     )[data_type]
     aggs = {}
     shares: Dict[str, Dict[str, List[str]]] = {}
-    optional_agg = [key for key in list(data.columns.values) if "aggregate_results_" in key]
+    optional_agg = [
+        key for key in data if _RESULT_COLS in key]
     zone_variables["first"].extend(optional_agg)
     for func, cols in zone_variables.items():
         for col in cols:
