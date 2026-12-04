@@ -147,9 +147,7 @@ class FreightModelTest(unittest.TestCase):
 
         commodities = create_commodities(
             PARAMETERS_PATH / "foreign", zonedata, resultdata, costdata["freight"])
-        del commodities["kummuo_export"]
-        del commodities["kummuo_import"]
-        self.assertEqual(len(commodities), 2)
+        self.assertEqual(len(commodities), 4)
 
         ship_imps = {
             mode: {
@@ -195,8 +193,8 @@ class FreightModelTest(unittest.TestCase):
             self.assertAlmostEqual(numpy.sum(for_vehicles["trailer_truck"]), 0.018221792, places=3)
         elif purpose_name == "kummuo":
             self.assertAlmostEqual(numpy.sum(dom_vehicles["truck"]), 2.37663, places=3)
-            self.assertAlmostEqual(numpy.sum(for_vehicles["truck"]), 0.0, places=3)
+            self.assertAlmostEqual(numpy.sum(for_vehicles["truck"]), 0.0478322, places=3)
             self.assertAlmostEqual(numpy.sum(dom_vehicles["semi_trailer"]), 1.1400224, places=3)
-            self.assertAlmostEqual(numpy.sum(for_vehicles["semi_trailer"]), 0.0, places=3)
+            self.assertAlmostEqual(numpy.sum(for_vehicles["semi_trailer"]), 0.067302875, places=3)
             self.assertAlmostEqual(numpy.sum(dom_vehicles["trailer_truck"]), 1.2449015, places=3)
-            self.assertAlmostEqual(numpy.sum(for_vehicles["trailer_truck"]), 0.0, places=3)
+            self.assertAlmostEqual(numpy.sum(for_vehicles["trailer_truck"]), 0.018221792, places=3)
