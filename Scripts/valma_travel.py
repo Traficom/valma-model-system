@@ -104,7 +104,7 @@ def main(args):
     model_args = (zone_data_file, cost_data_file,
                   base_matrices_path, result_data_folder, ass_model, args.submodel,
                   args.mode_dest_calibration_file, args.municipality_calibration_file,
-                  long_dist_matrices_path, freight_matrices_path)
+                  long_dist_matrices_path, freight_matrices_path, args.result_aggs)
     model = ModelSystem(*model_args)
     log_extra["status"]["results"] = model.mode_share
 
@@ -317,6 +317,10 @@ if __name__ == "__main__":
         "--municipality-calibration-file",
         type=str,
         help="Path to file containing municipality calibration data"),
+    parser.add_argument(
+        "--result-aggs",
+        nargs="*",
+        help="Zone data columns to use as result aggregation keys"),
     parser.add_argument(
         "--iterations",
         type=int,

@@ -2,7 +2,7 @@ import threading
 import multiprocessing
 import json
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Set, Union, Iterable, Optional, cast
+from typing import Any, Callable, Dict, List, Set, Union, Iterable, Optional, Sequence, cast
 import numpy # type: ignore
 import pandas
 import random
@@ -74,7 +74,8 @@ class ModelSystem:
                  mode_dest_calibration_path: Optional[str] = None,
                  municipality_calibration_path: Optional[str] = None,
                  long_dist_matrices_path: Optional[Path] = None,
-                 freight_matrices_path: Optional[Path] = None):
+                 freight_matrices_path: Optional[Path] = None,
+                 result_aggs: Sequence[str] = ()):
         self.ass_model = cast(Union[MockAssignmentModel,EmmeAssignmentModel], assignment_model) #type checker hint
         self.zone_numbers: numpy.ndarray = self.ass_model.zone_numbers
 
@@ -110,7 +111,8 @@ class ModelSystem:
                 model_area=model_area, municipality_calibration=municip_calib,
                 extra_dummies=extra_dummies,
                 car_dist_cost=self.car_dist_cost["icev"],
-                electric_car_share=cost_data["car_shares"]
+                electric_car_share=cost_data["car_shares"],
+                result_aggs=result_aggs
             ) for model_area in ["domestic"]}
 
         # Output data
@@ -528,6 +530,7 @@ class ModelSystem:
         tours, dists = self._get_mode_tours(generation=False)
         self.resultdata.print_data(tours, "zone_attraction_by_mode.txt")
         self.resultdata.print_data(dists, "zone_attraction_dist_by_mode.txt")
+        self._validate_attractions()
         for purpose in self.dm.tour_purposes:
             self.resultdata.print_concat(
                 purpose.generation_mode_shares, "purpose_mode_shares.txt")
@@ -540,6 +543,31 @@ class ModelSystem:
             for mode in purpose.within_zone_tours:
                 self.resultdata.print_data(
                     purpose.within_zone_tours[mode], "within_zone_tours.txt")
+
+    def _validate_attractions(self):
+        reference_path = Path(__file__).parent / "parameters" / "baseline_attraction.tsv"
+        reference = pandas.read_csv(reference_path, sep="\t")
+        municipality_mapping = (
+            self._zone_datas["domestic"].result_aggs.mappings["municipality"])
+        attraction_tours, _ = self._get_mode_tours(generation=False)
+        model = pandas.concat(
+            {str(mode): zone_tours.groupby(municipality_mapping).sum()
+             for mode, zone_tours in attraction_tours.items()},
+            names=["mode", "dest"])
+
+        reference = reference.set_index(["mode", "dest"])["nr_tours"]
+        comparison = reference.rename("reference").to_frame().join(
+            model.rename("model"), how="inner")
+        comparison = comparison[comparison["model"] != 0.0]
+        comparison["relative_difference"] = (
+            (comparison["model"] - comparison["reference"]).abs()
+            / comparison["reference"].abs())
+
+        warnings = comparison[comparison["relative_difference"] > 0.10]
+        for (mode, destination), row in warnings.iterrows():
+            log.warn(
+                "Difference to baseline attraction is more than 10 %: "
+                f"{mode} {destination}")
 
     def _get_mode_tours(self, generation = True):
         tours: Dict[str, pandas.Series] = {}
