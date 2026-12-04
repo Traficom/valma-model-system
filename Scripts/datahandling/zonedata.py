@@ -14,9 +14,6 @@ from datatypes.zone import Zone, ZoneAggregations, WeightedAverage
 from models.logit import divide
 
 
-_RESULT_COLS = "aggregate_results_"
-
-
 class ZoneData:
     """Container for zone data read from input file.
 
@@ -62,7 +59,8 @@ class ZoneData:
                  municipality_calibration: Dict[str, pandas.Series] = {},
                  extra_dummies: Dict[str, Sequence[str]] = {},
                  car_dist_cost: Optional[float] = None,
-                 electric_car_share: Optional[Dict] = None):
+                 electric_car_share: Optional[Dict] = None,
+                 result_aggs: Sequence[str] = ()):
         self._values = {}
         self.share = ShareChecker(self)
         all_zone_numbers = numpy.array(zone_numbers)
@@ -73,11 +71,10 @@ class ZoneData:
             all_zone_numbers[self.zone_slice], name="analysis_zone_id")
         Zone.counter = 0
         data, mapping = read_zonedata(
-            data_path, self.zone_numbers, zone_mapping, data_type)
+            data_path, self.zone_numbers, zone_mapping, data_type, result_aggs)
         self.mapping = mapping
         demand_aggs = ["municipality", "county", "submodel", "calibration_area", "pt_authority"]
-        result_aggs = demand_aggs + [
-            key for key in data if _RESULT_COLS in key]
+        result_aggs = [key for key in result_aggs if key in data]
         self.demand_aggs = ZoneAggregations(data[demand_aggs])
         self.result_aggs = ZoneAggregations(data[result_aggs])
         for col in data:
@@ -372,7 +369,8 @@ class ShareChecker:
 def read_zonedata(path: Path,
                   zone_numbers: numpy.ndarray,
                   zone_mapping_name: str,
-                  data_type: str = "trips"):
+                  data_type: str = "trips",
+                  result_aggs: Sequence[str] = ()):
     """Read zone data from space-separated file.
 
     Parameters
@@ -406,7 +404,11 @@ def read_zonedata(path: Path,
         data = pandas.DataFrame(
             [record["properties"] for record in colxn],
             columns=list(colxn.schema["properties"]))
-    for key in [key for key in data if _RESULT_COLS in key]:
+    for key in result_aggs:
+        if key not in data:
+            log.warn(
+                f"Requested aggregation {key} not found from zonedata")
+            continue
         unique_values = data[key].nunique()
         if unique_values > 500:
             log.warn(f"Skip {key} that has over 500 unique values")
@@ -427,8 +429,7 @@ def read_zonedata(path: Path,
     )[data_type]
     aggs = {}
     shares: Dict[str, Dict[str, List[str]]] = {}
-    optional_agg = [
-        key for key in data if _RESULT_COLS in key]
+    optional_agg = [key for key in result_aggs if key in data]
     zone_variables["first"].extend(optional_agg)
     for func, cols in zone_variables.items():
         for col in cols:
