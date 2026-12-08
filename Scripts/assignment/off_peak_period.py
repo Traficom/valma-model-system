@@ -211,7 +211,8 @@ class TransitAssignmentPeriod(OffPeakPeriod):
         self._assign_transit(
             param.simple_transit_classes, calc_network_results=True,
             delete_strat_files=self._delete_strat_files)
-        mtxs = self._get_impedances(self._end_assignment_classes)
+        mtxs = self._get_impedances(
+            self._end_assignment_classes, end_assignment=True)
         for tc in self.assignment_modes:
             self.assignment_modes[tc].release_matrices()
         return mtxs

@@ -104,9 +104,32 @@ class TransitMode(AssignmentMode):
         for matrix_subset, spec in zip(
                 param.transit_impedance_matrices.values(), result_specs):
             for mtx_type, longer_name in matrix_subset.items():
-                if save_extra_matrices or mtx_type in param.impedance_output:
+                if (save_extra_matrices
+                        or mtx_type in param.impedance_output
+                        or mtx_type in param.end_assignment_output):
                     mtx = self._create_matrix(mtx_type)
                     spec[longer_name] = mtx.id
+
+        # Longest single wait along the journey. Each boarding's wait is
+        # the line's effective headway (as headway_fraction is 1). Take
+        # the maximum along each path, then average over the strategy's
+        # paths, weighted by path proportions.
+        self.max_wait_time = self._create_matrix("max_wait_time")
+        self.max_wait_spec = {
+            "type": "EXTENDED_TRANSIT_STRATEGY_ANALYSIS",
+            "trip_components": {
+                "boarding": param.effective_headway_attr,
+            },
+            "sub_path_combination_operator": ".max.",
+            "sub_strategy_combination_operator": "average",
+            "selected_demand_and_transit_volumes": {
+                "sub_strategies_to_retain": "ALL",
+                "selection_threshold": {},
+            },
+            "results": {
+                "strategy_values": self.max_wait_time.id,
+            },
+        }
 
     def _create_matrices(self):
         self.num_board = self._create_matrix("num_board")
@@ -176,13 +199,17 @@ class TransitMode(AssignmentMode):
         if not self.name in param.long_distance_transit_classes:
             mtxs["train_users"] = self.demand.data
             mtxs["train_users"][self.main_mode_dist.data == 0] = 0
-        for mtx_name in param.impedance_output:
+        for mtx_name in (param.impedance_output
+                         + param.end_assignment_output):
             if mtx_name in self._matrices:
                 mtxs[mtx_name] = self._matrices[mtx_name].data
         self._soft_release_matrices()
         return mtxs
 
     def calc_transit_network_results(self):
+        self.emme_project.strategy_analysis(
+            self.max_wait_spec, scenario=self.emme_scenario,
+            class_name=self.name)
         self.emme_project.network_results(
             self.ntw_results_spec, scenario=self.emme_scenario,
             class_name=self.name)
