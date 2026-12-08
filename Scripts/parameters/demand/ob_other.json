@@ -15,55 +15,55 @@
         "hb_visit": 0.1141
     },
     "sec_dest_rate": {
-        "car_driver": 1.0273,
-        "car_passenger": 1.0826,
-        "transit": 1.0876
+        "car_driver": 1.0283,
+        "car_passenger": 1.0945,
+        "transit": 1.1156
     },
     "impedance_share": {
         "car_driver": {
             "aht": [
-                0.0783,
-                0.0265
+                0.0778,
+                0.023
             ],
             "pt": [
-                0.6608,
-                0.6904
+                0.6814,
+                0.6999
             ],
             "iht": [
-                0.2609,
-                0.2831
+                0.2408,
+                0.2771
             ]
         },
         "car_passenger": {
             "aht": [
-                0.0783,
-                0.0265
+                0.0778,
+                0.023
             ],
             "pt": [
-                0.6608,
-                0.6904
+                0.6814,
+                0.6999
             ],
             "iht": [
-                0.2609,
-                0.2831
+                0.2408,
+                0.2771
             ]
         },
         "transit": {
             "aht": [
-                0.0783,
-                0.0265
+                0.0778,
+                0.023
             ],
             "pt": [
-                0.509,
-                0.4041
+                0.4895,
+                0.3905
             ],
             "iht": [
-                0.2609,
-                0.2831
+                0.2408,
+                0.2771
             ],
             "it": [
-                0.1518,
-                0.2863
+                0.1919,
+                0.3094
             ]
         },
         "bike": {
@@ -109,29 +109,29 @@
         "car_driver": {
             "attraction": {},
             "impedance": {
-                "time": -0.09276
+                "time": -0.09376
             },
             "log": {
                 "attraction_size": 1
             },
             "attraction_size": {
                 "wrk_g": 1,
-                "wrk_r": 1.123782,
-                "wrk_i": 1.394868
+                "wrk_r": 2.171026,
+                "wrk_i": 1.994912
             }
         },
         "car_passenger": {
             "attraction": {},
             "impedance": {
-                "time": -0.07941
+                "time": -0.07944
             },
             "log": {
                 "attraction_size": 1
             },
             "attraction_size": {
                 "wrk_g": 1,
-                "wrk_r": 1.123782,
-                "wrk_i": 1.394868
+                "wrk_r": 2.171026,
+                "wrk_i": 1.994912
             }
         },
         "transit": {
@@ -139,93 +139,93 @@
                 "within_zone_inf": -1
             },
             "impedance": {
-                "time": -0.04994
+                "time": -0.04014
             },
             "log": {
                 "attraction_size": 1
             },
             "attraction_size": {
                 "wrk_g": 1,
-                "wrk_r": 1.123782,
-                "wrk_i": 1.394868
+                "wrk_r": 2.171026,
+                "wrk_i": 1.994912
             }
         },
         "bike": {
             "attraction": {
-                "density_pop_wrk": -0.000291
+                "density_pop_wrk": -0.000537
             },
             "impedance": {
-                "dist": -0.3229
+                "dist": -0.3831
             },
             "log": {
                 "attraction_size": 1
             },
             "attraction_size": {
                 "wrk_g": 1,
-                "wrk_r": 1.123782,
-                "wrk_i": 1.394868
+                "wrk_r": 2.171026,
+                "wrk_i": 1.994912
             }
         },
         "walk": {
             "attraction": {},
             "impedance": {
-                "dist": -0.5891
+                "dist": -0.678
             },
             "log": {
                 "attraction_size": 1
             },
             "attraction_size": {
                 "wrk_g": 1,
-                "wrk_r": 1.123782,
-                "wrk_i": 1.394868
+                "wrk_r": 2.171026,
+                "wrk_i": 1.994912
             }
         }
     },
     "mode_choice": {
         "car_driver": {
-            "constant": -9.415,
+            "constant": -9.98,
             "generation": {},
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.2692
+                "logsum": 0.2435
             },
             "individual_dummy": {
-                "ob_other_parent_car_driver_share": 12.03
+                "ob_other_parent_car_driver_share": 12.7
             }
         },
         "car_passenger": {
-            "constant": -5.387,
+            "constant": -5.741,
             "generation": {},
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.2692
+                "logsum": 0.2435
             },
             "individual_dummy": {
-                "ob_other_parent_car_passenger_share": 3.678
+                "ob_other_parent_car_passenger_share": 3.957
             }
         },
         "transit": {
-            "constant": -7.085,
+            "constant": -8.521,
             "generation": {},
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.2692
+                "logsum": 0.2435
             },
             "individual_dummy": {}
         },
         "bike": {
-            "constant": -9.963,
+            "constant": -10.11,
             "generation": {},
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.2692
+                "logsum": 0.2435
             },
             "individual_dummy": {
-                "ob_other_parent_bike_share": 15.54
+                "ob_other_parent_bike_share": 17.03
             }
         },
         "walk": {
@@ -234,34 +234,34 @@
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.2692
+                "logsum": 0.2435
             },
             "individual_dummy": {}
         },
         "scaling": {
             "car_driver": {
-                "constant": 0.2692,
+                "constant": 0.2435,
                 "individual_dummy": {
-                    "ob_other_parent_car_driver_share": 0.2692
+                    "ob_other_parent_car_driver_share": 0.2435
                 }
             },
             "car_passenger": {
-                "constant": 0.2692,
+                "constant": 0.2435,
                 "individual_dummy": {
-                    "ob_other_parent_car_passenger_share": 0.2692
+                    "ob_other_parent_car_passenger_share": 0.2435
                 }
             },
             "transit": {
-                "constant": 0.2692
+                "constant": 0.2435
             },
             "bike": {
-                "constant": 0.2692,
+                "constant": 0.2435,
                 "individual_dummy": {
-                    "ob_other_parent_bike_share": 0.2692
+                    "ob_other_parent_bike_share": 0.2435
                 }
             },
             "walk": {
-                "constant": 0.2692
+                "constant": 0.2435
             }
         },
         "calibration": {
@@ -285,30 +285,30 @@
     "demand_share": {
         "bike": {
             "aht": [
-                0.0783,
-                0.0265
+                0.0778,
+                0.023
             ],
             "pt": [
-                0.6608,
-                0.6904
+                0.6814,
+                0.6999
             ],
             "iht": [
-                0.2609,
-                0.2831
+                0.2408,
+                0.2771
             ]
         },
         "walk": {
             "aht": [
-                0.0783,
-                0.0265
+                0.0778,
+                0.023
             ],
             "pt": [
-                0.6608,
-                0.6904
+                0.6814,
+                0.6999
             ],
             "iht": [
-                0.2609,
-                0.2831
+                0.2408,
+                0.2771
             ]
         }
     }
