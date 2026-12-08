@@ -104,7 +104,9 @@ class TransitMode(AssignmentMode):
         for matrix_subset, spec in zip(
                 param.transit_impedance_matrices.values(), result_specs):
             for mtx_type, longer_name in matrix_subset.items():
-                if save_extra_matrices or mtx_type in param.impedance_output:
+                if (save_extra_matrices
+                        or mtx_type in param.impedance_output
+                        or mtx_type in param.end_assignment_output):
                     mtx = self._create_matrix(mtx_type)
                     spec[longer_name] = mtx.id
 
@@ -176,7 +178,8 @@ class TransitMode(AssignmentMode):
         if not self.name in param.long_distance_transit_classes:
             mtxs["train_users"] = self.demand.data
             mtxs["train_users"][self.main_mode_dist.data == 0] = 0
-        for mtx_name in param.impedance_output:
+        for mtx_name in (param.impedance_output
+                         + param.end_assignment_output):
             if mtx_name in self._matrices:
                 mtxs[mtx_name] = self._matrices[mtx_name].data
         self._soft_release_matrices()

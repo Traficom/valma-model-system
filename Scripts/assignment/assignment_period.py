@@ -260,13 +260,28 @@ class AssignmentPeriod(Period):
                 delete_strat_files=self._delete_strat_files)
         else:
             self._end_assignment_classes -= set(param.transit_classes)
-        mtxs = self._get_impedances(self._end_assignment_classes)
+        mtxs = self._get_impedances(
+            self._end_assignment_classes, end_assignment=True)
         self._check_congestion()
         for tc in self.assignment_modes:
             self.assignment_modes[tc].release_matrices()
         return mtxs
 
-    def _get_impedances(self, assignment_classes: Iterable[str]):
+    def _get_impedances(self, assignment_classes: Iterable[str],
+                        end_assignment: bool = False):
+        """Get impedance matrices for given assignment classes.
+
+        Parameters
+        ----------
+        assignment_classes : Iterable of str
+            Assignment classes for which matrices are fetched
+        end_assignment : bool (optional)
+            Whether to also include matrices that are only exported
+            from end assignment (e.g., first waiting time)
+        """
+        impedance_output = (param.impedance_output
+                            + param.end_assignment_output
+            if end_assignment else param.impedance_output)
         mtxs = {tc: self.assignment_modes[tc].get_matrices()
             for tc in assignment_classes}
         for mode in mtxs:
@@ -275,7 +290,7 @@ class AssignmentPeriod(Period):
                     log.warn(f"Matrix with infinite values: {mtx_type} {mode}")
         impedance = {mtx_type: {mode: mtxs[mode][mtx_type]
                 for mode in mtxs if mtx_type in mtxs[mode]}
-            for mtx_type in param.impedance_output}
+            for mtx_type in impedance_output}
         return impedance
 
     def _check_congestion(self):

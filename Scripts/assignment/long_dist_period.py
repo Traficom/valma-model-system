@@ -131,4 +131,5 @@ class WholeDayPeriod(AssignmentPeriod):
                     param.transit_classes, calc_network_results=True,
                     delete_strat_files=self._delete_strat_files)
         return self._get_impedances(
-            param.car_classes + param.transit_classes + ("walk",))
+            param.car_classes + param.transit_classes + ("walk",),
+            end_assignment=True)
