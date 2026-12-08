@@ -110,6 +110,27 @@ class TransitMode(AssignmentMode):
                     mtx = self._create_matrix(mtx_type)
                     spec[longer_name] = mtx.id
 
+        # Longest single wait along the journey. Each boarding's wait is
+        # the line's effective headway (as headway_fraction is 1). Take
+        # the maximum along each path, then average over the strategy's
+        # paths, weighted by path proportions.
+        self.max_wait_time = self._create_matrix("max_wait_time")
+        self.max_wait_spec = {
+            "type": "EXTENDED_TRANSIT_STRATEGY_ANALYSIS",
+            "trip_components": {
+                "boarding": param.effective_headway_attr,
+            },
+            "sub_path_combination_operator": ".max.",
+            "sub_strategy_combination_operator": "average",
+            "selected_demand_and_transit_volumes": {
+                "sub_strategies_to_retain": "ALL",
+                "selection_threshold": {},
+            },
+            "results": {
+                "strategy_values": self.max_wait_time.id,
+            },
+        }
+
     def _create_matrices(self):
         self.num_board = self._create_matrix("num_board")
         self.gen_cost = self._create_matrix("gen_cost")
@@ -186,6 +207,9 @@ class TransitMode(AssignmentMode):
         return mtxs
 
     def calc_transit_network_results(self):
+        self.emme_project.strategy_analysis(
+            self.max_wait_spec, scenario=self.emme_scenario,
+            class_name=self.name)
         self.emme_project.network_results(
             self.ntw_results_spec, scenario=self.emme_scenario,
             class_name=self.name)

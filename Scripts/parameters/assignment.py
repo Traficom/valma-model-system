@@ -544,7 +544,7 @@ basic_impedance_output = ["time", "cost", "dist", "toll_cost", "inv_time",
 mixed_mode_output = ["park_cost"]
 impedance_output = basic_impedance_output + mixed_mode_output
 # Matrices exported only from end assignment (not used in demand calculation)
-end_assignment_output = ["fw_time"]
+end_assignment_output = ["fw_time", "max_wait_time"]
 transit_impedance_matrices = {
     "total": {
         "unweighted_time": "total_travel_time",
