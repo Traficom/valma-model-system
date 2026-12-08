@@ -297,19 +297,19 @@
         },
         "calibration": {
             "car_driver": {
-                "constant": 0.0136
+                "constant": -0.0338
             },
             "car_passenger": {
-                "constant": 0.2410
+                "constant": 0.2278
             },
             "transit": {
-                "constant": -0.5006
+                "constant": -0.0621
             },
             "bike": {
-                "constant": -0.0490
+                "constant": -0.0341
             },
             "walk": {
-                "constant": -0.0886
+                "constant": -0.0383
             }
         }
     },
