@@ -118,8 +118,9 @@ def main(args):
     resultdata.flush()
     
     log.info("Performing end assigment for vehicles")
-    for ass_class in total_vehicles:
-        store_demand.store(ass_class, total_vehicles[ass_class], "freight_demand")
+    for ass_class, vehicle_mtx in total_vehicles.items():
+        vehicle_mtx *= param.truck_expansion_factors[ass_class]
+        store_demand.store(ass_class, vehicle_mtx, "freight_demand")
     ass_model.freight_network._assign_trucks()
     log.info("Performing end assigment for tons")
     for ass_class in param.freight_modes:

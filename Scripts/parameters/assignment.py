@@ -27,13 +27,13 @@ roadclasses = {
     15: RoadClass("highway", "any", 2, 1500, 73, 0.411),
     16: RoadClass("highway", "any", 2, 1600, 63, 0.556),
     17: RoadClass("highway", "any", 2, 1400, 63, 0.556),
-    18: RoadClass("arterial", "any", 3, 1400, 97, 0.309),
-    19: RoadClass("arterial", "any", 3, 1400, 90, 0.309),
-    20: RoadClass("arterial", "any", 3, 1350, 81, 0.370),
-    21: RoadClass("arterial", "any", 3, 1200, 58, 0.492),
-    22: RoadClass("arterial", "any", 3, 1100, 73, 0.492),
-    23: RoadClass("arterial", "any", 3, 1250, 54, 0.556),
-    24: RoadClass("arterial", "any", 3, 1100, 63, 0.492),
+    18: RoadClass("multi-lane", "any", 3, 1400, 97, 0.309),
+    19: RoadClass("multi-lane", "any", 3, 1400, 90, 0.309),
+    20: RoadClass("multi-lane", "any", 3, 1350, 81, 0.370),
+    21: RoadClass("multi-lane", "any", 3, 1200, 58, 0.492),
+    22: RoadClass("multi-lane", "any", 3, 1100, 73, 0.492),
+    23: RoadClass("multi-lane", "any", 3, 1250, 54, 0.556),
+    24: RoadClass("multi-lane", "any", 3, 1100, 63, 0.492),
     25: RoadClass("arterial", "any", 4, 1150, 48, 0.625),
     26: RoadClass("arterial", "any", 4, 1050, 48, 0.625),
     27: RoadClass("arterial", "any", 4, 1000, 44, 0.682),
@@ -61,9 +61,16 @@ roadclasses.update({linktype: connector for linktype in connector_link_types})
 custom_roadtypes = {
     91: "motorway",
     92: "highway",
-    93: "arterial",
+    93: "multi-lane",
     94: "arterial",
     95: "local",
+}
+railtypes = {
+    2: "tram",
+    3: "metro",
+    4: "train",
+    5: "tram",
+    6: "tram",
 }
 # Transit delay function ids
 transit_delay_funcs = {
@@ -264,51 +271,51 @@ aux_time_perception_factor_truck = 30
 # TODO: Trucks and vans
 volume_factors = {
     "icev": {
-        "aht": 0.434,
-        "pt": 0.099,
+        "aht": 0.436,
+        "pt": 0.098,
         "iht": 0.375,
         "it": 0.3,
         "vrk": 1.0,
     },
     "bev": {
-        "aht": 0.439,
-        "pt": 0.099,
+        "aht": 0.436,
+        "pt": 0.098,
         "iht": 0.375,
         "it": 0.3,
         "vrk": 1.0,
     },
     "phev": {
-        "aht": 0.439,
-        "pt": 0.099,
+        "aht": 0.436,
+        "pt": 0.098,
         "iht": 0.375,
         "it": 0.3,
         "vrk": 1.0,
     },
     "transit": {
-        "aht": 0.517,
+        "aht": 0.519,
         "pt": 0.167,
-        "iht": 0.383,
-        "it": 0.238,
+        "iht": 0.406,
+        "it": 0.237,
         "vrk": 1.0,
     },
     "airplane": {
-        "aht": 0.524,
+        "aht": 0.519,
         "pt": 0.167,
-        "iht": 0.400,
-        "it": 0.255,
+        "iht": 0.406,
+        "it": 0.237,
         "vrk": 1.0,
     },
     "bike": {
-        "aht": 0.547,
-        "pt": 0.112,
-        "iht": 0.356,
+        "aht": 0.552,
+        "pt": 0.110,
+        "iht": 0.353,
         "it": 0.3,
         "vrk": 1.0,
     },
     "walk": {
-        "aht": 0.528,
-        "pt": 0.118,
-        "iht": 0.331,
+        "aht": 0.535,
+        "pt": 0.119,
+        "iht": 0.328,
         "it": 0.3,
         "vrk": 1.0,
     },
@@ -371,6 +378,12 @@ volume_factors["aux_transit"] = volume_factors["transit"]
 years_average_day_factor = 0.85
 # Factor for converting day traffic into 7:00-22:00 traffic
 share_7_22_of_day = 0.9
+# Factors for expanding truck demand to account for missing transports
+truck_expansion_factors = {
+    "truck": 1.88,
+    "semi_trailer": 1.1,
+    "trailer_truck": 1.37,
+}
 # Effective headway as function of actual headway
 effective_headway = {
     (0, 10): lambda x: 1.1*x,
@@ -581,6 +594,7 @@ long_dist_boarding_cost_attr = "@board_long_dist"
 is_in_transit_zone_attr = "ui1"
 keep_stops_attr = "#keep_stops"
 submodel_attr = "#subarea"
+ykr_attr = "#ykr_urban_rural"
 terminal_cost_attr = "@freight_term_cost"
 freight_time_perception_attr = "@freight_time_perc"
 aux_transit_time_attr = "@walk_time"
@@ -594,23 +608,6 @@ extra_freight_cost_attr = "#extra_cost"
 park_ride_vol_attr = "@park_and_ride_vol"
 commodity_flow_attr = "@comm_flow"
 aux_commodity_flow_attr = "@aux_comm_flow"
-railtypes = {
-    2: "tram",
-    3: "metro",
-    4: "train",
-    5: "tram",
-    6: "tram",
-}
-roadtypes = {
-    0: "walkway",
-    1: "motorway",
-    2: "multi-lane",
-    3: "multi-lane",
-    4: "single-lane",
-    5: "single-lane",
-    11: "ferry",
-    99: "connector",
-}
 # modes in choice model : impedance
 mode_impedance = {
     "car_driver": ["icev", "bev", "phev"],

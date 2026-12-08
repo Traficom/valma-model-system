@@ -295,37 +295,63 @@ class EmmeAssignmentModel(AssignmentModel):
         # Aggregate and print vehicle kms and link lengths
         ass_classes = (param.car_classes if self.use_free_flow_speeds
                        else param.private_classes + param.truck_classes)
-        kms = dict.fromkeys(ass_classes, 0.0)
-        vdfs = {param.roadclasses[linktype].volume_delay_func
-            for linktype in param.roadclasses}
-        vdfs.add(0) # Links with car traffic prohibited
-        vdf_kms = pandas.concat(
-            {ass_class: pandas.Series(0.0, vdfs, name="veh_km")
+        mode_kms = dict.fromkeys(ass_classes, 0.0)
+        roadtypes = list(dict.fromkeys(
+            [rc.type for rc in param.roadclasses.values()]))
+        roadtypes.append("walkway")  # Links with car traffic prohibited
+        # For backward compatibility, to be removed in future versions
+        ykr_attr_exists = (self.mod_scenario.network_field(
+            "LINK", param.ykr_attr) is not None)
+        ykr_types = ["urban", "rural"] if ykr_attr_exists else ["unknown"]
+        road_kms = pandas.concat(
+            {ass_class: pandas.concat(
+                    {ykr_type: pandas.DataFrame(
+                        {"veh_km": 0.0, "veh_hrs": 0.0}, roadtypes)
+                     for ykr_type in ykr_types})
                 for ass_class in ass_classes},
-            names=["class", "v/d-func"])
-        linktypes = (list(dict.fromkeys(param.roadtypes.values()))
-                     + list(dict.fromkeys(param.railtypes.values())))
+            names=["class", "ykr", "road_type"])
+        linktypes = roadtypes + list(dict.fromkeys(param.railtypes.values()))
         linklengths = pandas.Series(0.0, linktypes, name="length")
+        vol_attrs = {ass_class: f"{self._netfield(ass_class)}_volume"
+                     for ass_class in ass_classes}
         for link in network.links():
             if link.i_node[param.submodel_attr] == 2:
                 linktype = link.type % 100
                 if linktype in param.roadclasses:
-                    vdf = param.roadclasses[linktype].volume_delay_func
+                    roadtype = param.roadclasses[linktype].type
+                    linktime = (link.length
+                                / param.roadclasses[linktype].free_flow_speed)
                 elif linktype in param.custom_roadtypes:
-                    vdf = linktype - 90
+                    roadtype = param.custom_roadtypes[linktype]
+                    linktime = link.length / link.data2
                 else:
-                    vdf = 0
+                    roadtype = "walkway"
+                    linktime = link.length / 5
+                if ykr_attr_exists:
+                    match link[param.ykr_attr][0]:
+                        case 'K':
+                            ykr_type = "urban"
+                        case 'M':
+                            ykr_type = "rural"
+                        case _:
+                            ykr_type = "unknown"
+                else:
+                    ykr_type = "unknown"
                 for ass_class in ass_classes:
-                    veh_kms = link[f"{self._netfield(ass_class)}_volume"] * link.length
-                    kms[ass_class] += veh_kms
+                    vol = link[vol_attrs[ass_class]]
+                    veh_kms = vol * link.length
+                    veh_hrs = vol * linktime
+                    mode_kms[ass_class] += veh_kms
+                    row = (ass_class, ykr_type, roadtype)
                     try:
-                        vdf_kms[ass_class][vdf] += veh_kms
+                        road_kms.at[row, "veh_km"] += veh_kms
+                        road_kms.at[row, "veh_hrs"] += veh_hrs
                     except KeyError:
                         pass
-                if vdf == 0 and linktype in param.railtypes:
+                if linktype in param.railtypes:
                     linklengths[param.railtypes[linktype]] += link.length
                 else:
-                    linklengths[param.roadtypes[vdf]] += link.length / 2
+                    linklengths[roadtype] += link.length / 2
         transit_kms = defaultdict(float)
         for ap in self.assignment_periods:
             for tc in ap.assignment_modes:
@@ -333,11 +359,12 @@ class EmmeAssignmentModel(AssignmentModel):
                     vol_fac = param.volume_factors[tc][ap.name]
                     for mode, km in ap.assignment_modes[tc].mode_kms.items():
                         transit_kms[f"{tc}_{mode}"] += km / vol_fac
-        kms.update(transit_kms)
-        resultdata.print_concat(vdf_kms, "vehicle_kilometers_by_road_class.txt")
-        for ass_class in kms:
+        mode_kms.update(transit_kms)
+        resultdata.print_concat(
+            road_kms, "vehicle_kilometers_by_road_class.txt")
+        for ass_class in mode_kms:
             resultdata.print_line(
-                "{}:\t{:1.0f}".format(ass_class, kms[ass_class]),
+                "{}:\t{:1.0f}".format(ass_class, mode_kms[ass_class]),
                 "vehicle_kilometers_by_mode")
         resultdata.print_data(linklengths, "link_lengths.txt")
 
