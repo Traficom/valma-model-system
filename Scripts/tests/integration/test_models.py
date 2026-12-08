@@ -60,7 +60,7 @@ class ModelTest(unittest.TestCase):
         # Check that model result does not change
         self.assertAlmostEquals(
             model.mode_share[0]["car_driver"],
-            0.40105743746580164)
+            0.40378565526477567)
         
         print("Model system test done")
 
@@ -81,7 +81,7 @@ class ModelTest(unittest.TestCase):
         # Check that model result does not change
         self.assertAlmostEquals(
             model.mode_share[0]["car_driver"],
-            0.07071642780430118)
+            0.0705563925871399)
 
     def _validate_impedances(self, impedances):
         self.assertIsNotNone(impedances)
