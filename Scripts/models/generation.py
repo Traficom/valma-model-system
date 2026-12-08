@@ -55,7 +55,8 @@ class GenerationModel:
             len(self.purpose.orig_zone_numbers), dtype=numpy.float32)
         shares = {
             "has_car": numpy.asarray(self.zone_data["sh_car"]),
-            "no_car": 1 - numpy.asarray(self.zone_data["sh_car"])
+            "no_car": 1 - numpy.asarray(self.zone_data["sh_car"]),
+            "all": 1.0
         }
         for car_availibility, b in self.param.items():
             tours = sum(b[i]*numpy.asarray(self.zone_data[i]) for i in b)
