@@ -4,6 +4,25 @@ Notes from putting `valma_bike_and_walk` into the same interpreter as
 OpenPaths EMME, so the VALMA model system can call it in process instead of
 shelling out. Written 2026-11-04.
 
+## How it is delivered now (2026-12-10)
+
+The package lives in `valma-model-system` itself, in
+`Scripts/valma_bike_and_walk`. `valma_travel.py` runs from `Scripts`, so the
+package is imported from there and is never pip-installed. VALMA-UI downloads
+`Scripts` and runs EMME's pip on `Scripts/requirements.txt`, which lists only
+what EMME lacks (numba, llvmlite, scipy, geopandas, pyogrio), each pinned
+exactly, plus EMME's own numpy, pandas, shapely and pyproj so nothing moves
+them. The pins matter: unpinned, pip took the newest scipy, which needs a
+newer numpy, and would have put numpy 2 and pandas 3 into the user's
+site-packages ahead of EMME's.
+
+`Scripts/Pipfile` carries the same pins for CI and development, and the
+packages only needed to *prepare* link layers or to run this package's tests
+(osmium, truststore, networkx, rasterio) as dev packages.
+
+The sections below are the notes from getting it to run in EMME's Python, and
+still explain the traps; the venv recipe in them is for development machines.
+
 ## Why in process at all
 
 The integration with `valma-model-system` needs skims (time and distance),
@@ -35,10 +54,24 @@ Checked against `EMME 25.00.01\Python311\Lib\site-packages`:
 | fiona | 1.9.4.post1 | (geopandas backend) |
 | packaging | 23.1 | — |
 
-Missing, and needing installation: `geopandas`, `numba`, `llvmlite`, `scipy`,
-`osmium`, `openpyxl`, `xlrd`, `truststore`, `et-xmlfile`, plus `requests`,
-`urllib3` and `charset-normalizer` (which `osmium` pulls in). `rasterio` is
-only needed for the `dem` extra.
+Missing, and needing installation for a VALMA run: `geopandas`, `pyogrio`,
+`numba`, `llvmlite` and `scipy`, nothing else. All but geopandas are compiled
+win_amd64 wheels, about 107 MB together.
+
+That is the run-time set since 2026-12-10, when the dependencies were trimmed
+to what a run on *prepared* link layers imports. Making those layers needs
+`osmium` (reading the `.osm.pbf`) and `truststore` (the elevation download)
+and happens on a development machine, not in EMME. `osm.py` imports osmium
+only when a PBF is read, so the package imports without it; VALMA's settings
+name no `area` or `bbox`, so no PBF is touched. `openpyxl` and `xlrd` were
+dropped outright: nothing imported them. `rasterio` is only needed to read
+cached elevation tiles.
+
+Checked by installing into a fresh `--system-site-packages` venv on EMME
+25.00.01 with `PYTHONNOUSERSITE=1` (pip installed exactly the five above), then
+calling `valma.skims` and `valma.assign` on the national walk and bike layers
+with osmium, openpyxl, xlrd, truststore, rasterio and pyarrow blocked from
+import.
 
 **numpy must not move.** EMME's compiled modules are built against 1.26.2.
 A resolution pinned to it succeeds and — contrary to first expectations —
@@ -95,9 +128,12 @@ venv everything the package imports, at EMME's versions where EMME has them:
 
 ```powershell
 & $PY -m pip install --no-deps --ignore-installed `
-    geopandas==1.0.1 pyogrio==0.10.0 openpyxl==3.1.4 et_xmlfile==2.0.0 `
-    shapely==2.0.1 pyproj==3.5.0
+    geopandas==1.0.1 pyogrio==0.10.0 shapely==2.0.1 pyproj==3.5.0
 ```
+
+Setting `PYTHONNOUSERSITE=1` for the model run is the other way round this: it
+leaves the per-user folder off the path altogether, so EMME's own shapely and
+pyproj are the ones imported.
 
 pyogrio is what makes reading a national link layer take a minute: without it
 geopandas falls back to EMME's fiona, which reads row by row and took 21

@@ -19,11 +19,10 @@ from __future__ import annotations
 
 import array
 import logging
-from typing import Iterator, Mapping, Protocol, Sequence, cast
+from typing import TYPE_CHECKING, Iterator, Mapping, Protocol, Sequence, cast
 
 import geopandas as gpd
 import numpy as np
-import osmium
 import shapely
 from pyproj import Transformer
 from shapely.geometry import base as shapely_base
@@ -43,7 +42,31 @@ from valma_bike_and_walk.signals import (
 )
 from valma_bike_and_walk.vector_io import read_vector, write_vector
 
+if TYPE_CHECKING:
+    import osmium
+
 logger = logging.getLogger(__name__)
+
+
+def _osmium():
+    """
+    pyosmium, imported only when a PBF is actually read.
+
+    A run on prepared link layers -- VALMA's, inside EMME -- never reads one,
+    so pyosmium is a development package (Scripts/Pipfile) rather than a
+    model requirement, and this module still has to import without it: the
+    network and CLI modules import it for :func:`resolve_clip`, which needs no
+    PBF unless an area is named.
+    """
+    try:
+        import osmium
+    except ImportError as error:
+        raise ImportError(
+            "Reading an .osm.pbf needs pyosmium, which is not installed. "
+            "Model runs on prepared link layers do not need it; to prepare "
+            "them, install the development packages: pipenv install --dev"
+        ) from error
+    return osmium
 
 #: Way tags carried through to the link layer. Everything else is dropped at
 #: read time -- the tag dictionaries are most of a PBF's bulk, and the two that
@@ -265,6 +288,7 @@ def _iter_ways(pbf_path, index_storage: str) -> Iterator[osmium.osm.Way]:
     the entity filter drops the nodes in C++ rather than crossing into Python
     tens of millions of times.
     """
+    osmium = _osmium()
     processor = (
         osmium.FileProcessor(str(pbf_path), osmium.osm.NODE | osmium.osm.WAY)
         .with_locations(index_storage)
@@ -294,6 +318,7 @@ def _crossing_nodes(pbf_path) -> tuple[set[int], set[int], set[int]]:
     Most crossings in Finland are mapped this way only, as the node where a
     path meets the road, with no separate crossing way.
     """
+    osmium = _osmium()
     processor = (
         osmium.FileProcessor(str(pbf_path))
         .with_filter(osmium.filter.EntityFilter(osmium.osm.NODE))
@@ -712,6 +737,7 @@ def find_boundary(
         return read_vector(cache_file)
 
     logger.info("Scanning %s for the boundary of %r (slow)", settings.pbf_path, name)
+    osmium = _osmium()
     factory = osmium.geom.WKBFactory()
     processor = osmium.FileProcessor(str(settings.require_pbf())).with_areas(
         osmium.filter.TagFilter(("boundary", "administrative"))
