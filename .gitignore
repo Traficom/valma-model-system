@@ -74,3 +74,10 @@ Scripts/tests/test_data/Results/*
 !Scripts/tests/test_data/Results/test/los_matrices/koko_suomi/freight*
 project.mtbx-shm
 project.mtbx-wal
+
+# Python and Numba caches (valma_bike_and_walk compiles its routing kernels
+# on first use and keeps them beside the code)
+__pycache__/
+
+# valma_bike_and_walk command-line runs write here by default (also its tests)
+Scripts/output/

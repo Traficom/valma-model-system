@@ -33,6 +33,27 @@ LOS_MATRIX_FOLDER = "los_matrices"
 BUSINESS_AND_OVERNIGHT_FOLDER = "business_and_overnight"
 
 
+def _import_bike_and_walk():
+    """Import valma_bike_and_walk's entry points (Scripts/valma_bike_and_walk).
+
+    The package comes with the model system, but what it needs from outside
+    EMME (numba, scipy, geopandas, pyogrio; see requirements.txt) is only
+    needed for runs with --bike-and-walk-config. So it is imported here, when
+    such a run starts, and not at module level: runs without it keep working
+    where those packages could not be installed.
+    """
+    try:
+        from valma_bike_and_walk import valma
+    except ImportError as error:
+        msg = ("--bike-and-walk-config needs the packages listed in "
+               + "Scripts/requirements.txt, and they could not be imported "
+               + f"({error}). Install them with EMME's pip: "
+               + "pip install -r requirements.txt")
+        log.error(msg)
+        raise ImportError(msg) from error
+    return valma
+
+
 class ModelSystem:
     """Object keeping track of all sub-models and tasks in model system.
     
@@ -130,11 +151,11 @@ class ModelSystem:
             results_path / LOS_MATRIX_FOLDER / subfolder)
 
         # Walk and bike LOS and link volumes from valma_bike_and_walk.
-        # Imported only when used, so the model runs without the package.
+        # Imported only when used: see _import_bike_and_walk.
         self._bike_and_walk = None
         self._bike_and_walk_los: Dict[str, Dict[str, Dict[str, numpy.ndarray]]] = {}
         if bike_and_walk_config is not None:
-            from valma_bike_and_walk import valma as bike_and_walk
+            bike_and_walk = _import_bike_and_walk()
             self._bike_and_walk = bike_and_walk.Setup(
                 config_dir=Path(bike_and_walk_config),
                 zone_data_file=Path(zone_data_path),
@@ -210,7 +231,7 @@ class ModelSystem:
         """
         if self._bike_and_walk is None or not soft_mode_impedance:
             return
-        from valma_bike_and_walk import valma as bike_and_walk
+        bike_and_walk = _import_bike_and_walk()
         baseline = {mtx_type: soft_mode_impedance[mtx_type]
                     for mtx_type in ("time", "dist")
                     if mtx_type in soft_mode_impedance}
@@ -246,7 +267,7 @@ class ModelSystem:
         """
         if self._bike_and_walk is None:
             return {}
-        from valma_bike_and_walk import valma as bike_and_walk
+        bike_and_walk = _import_bike_and_walk()
         periods = [ap.name for ap in self.ass_model.assignment_periods]
         demand = {}
         for tp in dict.fromkeys(periods + ["vrk"]):

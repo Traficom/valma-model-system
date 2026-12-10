@@ -7,6 +7,12 @@ verify_ssl = true
 pytest = "*"
 pylint = "*"
 rope = "*"
+# valma_bike_and_walk: its tests write their own .osm.pbf fixtures, and
+# preparing link layers reads OpenStreetMap (osmium) and downloads elevation
+# (truststore). networkx is the reference the routing is tested against.
+osmium = "*"
+truststore = "*"
+networkx = "*"
 
 [packages]
 fiona = "==1.9.4.post1"
@@ -16,6 +22,14 @@ numpy = "==1.26.2"
 numexpr = "==2.8.4"
 tables = "==3.8.0"
 shapely = "==2.0.1"
+pyproj = "==3.5.0"
+# valma_bike_and_walk; the same pins as requirements.txt, which VALMA-UI
+# installs into EMME's Python.
+numba = "==0.68.1"
+llvmlite = "==0.50.0"
+scipy = "==1.16.3"
+geopandas = "==1.0.1"
+pyogrio = "==0.10.0"
 
 [requires]
 python_version = "3.11"

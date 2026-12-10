@@ -1,6 +1,6 @@
 """The valma_bike_and_walk hooks in ModelSystem, with the package stubbed.
 
-The package's own routing is tested in valma_bike_and_walk; this checks that
+The package's own routing is tested in tests/bike_and_walk; this checks that
 the model system asks for its LOS, uses it everywhere, and hands it the right
 demand files.
 """
@@ -25,10 +25,7 @@ from tests.integration.test_arguments import (
     MUNICIPALITY_CALIBRATION_FILE
 )
 
-try:
-    from valma_bike_and_walk import valma as bike_and_walk
-except ImportError:
-    bike_and_walk = None
+from valma_bike_and_walk import valma as bike_and_walk
 
 
 class Config():
@@ -57,7 +54,6 @@ def mock_assignment_model():
         MatrixData(DEMAND_MATRIX_PATH / "uusimaa"))
 
 
-@unittest.skipIf(bike_and_walk is None, "valma_bike_and_walk not installed")
 class BikeAndWalkTest(unittest.TestCase):
 
     def _model(self, ass_model=None):

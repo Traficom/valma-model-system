@@ -1,0 +1,18 @@
+# Installed by VALMA-UI with EMME's own pip (pip install --user -r requirements.txt).
+#
+# Only what OpenPaths EMME 25 does not ship, for valma_bike_and_walk
+# (--bike-and-walk-config). Every version is pinned on purpose: newer
+# releases need a newer numpy than EMME's, and pip would then install one
+# over it and break EMME's compiled packages. Keep in step with Pipfile.
+numba==0.68.1
+llvmlite==0.50.0
+scipy==1.16.3
+geopandas==1.0.1
+pyogrio==0.10.0
+
+# EMME 25's own versions. Already installed, so pip does nothing for them;
+# listed so that nothing above can move them.
+numpy==1.26.2
+pandas==2.0.2
+shapely==2.0.1
+pyproj==3.5.0

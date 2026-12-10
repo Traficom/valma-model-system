@@ -107,7 +107,7 @@ Python 3.11 (EMME 25's). From `Scripts`:
 
 ```bash
 pip install -r requirements.txt   # what a model run needs (what VALMA-UI installs)
-pipenv install --dev              # + osmium, truststore, networkx, rasterio, pytest:
+pipenv install --dev              # + osmium, truststore, networkx, pytest:
                                   #   preparing link layers, and the tests
 ```
 

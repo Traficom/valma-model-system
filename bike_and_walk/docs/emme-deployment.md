@@ -18,7 +18,7 @@ site-packages ahead of EMME's.
 
 `Scripts/Pipfile` carries the same pins for CI and development, and the
 packages only needed to *prepare* link layers or to run this package's tests
-(osmium, truststore, networkx, rasterio) as dev packages.
+(osmium, truststore, networkx) as dev packages.
 
 The sections below are the notes from getting it to run in EMME's Python, and
 still explain the traps; the venv recipe in them is for development machines.
