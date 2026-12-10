@@ -154,7 +154,7 @@ def read_demand_omx(
     except ImportError as exc:  # pragma: no cover - exercised only without the extra
         raise ImportError(
             "Reading OMX demand needs the optional 'openmatrix' package: "
-            "pip install openmatrix (or install this project's 'omx' extra)."
+            "pip install openmatrix."
         ) from exc
 
     path = Path(path)
@@ -219,7 +219,7 @@ def omx_origin_totals(
     except ImportError as exc:  # pragma: no cover - exercised only without the extra
         raise ImportError(
             "Reading OMX demand needs the optional 'openmatrix' package: "
-            "pip install openmatrix (or install this project's 'omx' extra)."
+            "pip install openmatrix."
         ) from exc
 
     path = Path(path)
@@ -283,7 +283,7 @@ def write_omx_matrix(
     except ImportError as exc:  # pragma: no cover - exercised only without the extra
         raise ImportError(
             "Writing OMX needs the optional 'openmatrix' package: "
-            "pip install openmatrix (or install this project's 'omx' extra)."
+            "pip install openmatrix."
         ) from exc
 
     path = Path(path)

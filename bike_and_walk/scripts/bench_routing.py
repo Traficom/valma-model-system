@@ -2,7 +2,7 @@
 
 Runs the same scenarios through three implementations on one network:
 
-- ``old``     -- the frozen SciPy code in ``tests/reference``, process pool,
+- ``old``     -- the frozen SciPy code in ``Scripts/tests/bike_and_walk/reference``, process pool,
                  nodes in the old order (sorted by OSM id).
 - ``new``     -- :mod:`valma_bike_and_walk.routing`, threads, nodes in Hilbert
                  order as ``network.py`` now builds them.
@@ -12,11 +12,11 @@ Runs the same scenarios through three implementations on one network:
 Every scenario's results are compared between implementations, so a speed-up
 that changed the answer would show up in the same table.
 
-    python scripts/bench_routing.py --links output/bike_links.gpkg --mode bike \\
+    python bike_and_walk/scripts/bench_routing.py --links output/bike_links.gpkg --mode bike \\
         --zones data/zones.gpkg --population-column population --workers 14
 
-Needs the ``dev`` extra (psutil, for memory across worker processes). Run from
-the repository root so ``tests.reference`` imports.
+Needs psutil (for memory across worker processes; EMME ships it). The script
+puts ``Scripts`` on the path itself, so it runs from anywhere.
 """
 
 from __future__ import annotations
@@ -36,9 +36,9 @@ import psutil
 from scipy.sparse import coo_matrix, csr_matrix
 from scipy.spatial import cKDTree
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Scripts"))
 
-from tests.reference import scipy_assignment, scipy_matrix  # noqa: E402
+from tests.bike_and_walk.reference import scipy_assignment, scipy_matrix  # noqa: E402
 from valma_bike_and_walk import assignment, matrix, routing  # noqa: E402
 from valma_bike_and_walk.network import (  # noqa: E402
     RoutableNetwork,

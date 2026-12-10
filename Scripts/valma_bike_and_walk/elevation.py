@@ -1040,7 +1040,7 @@ def _require_rasterio():
     except ImportError as error:  # pragma: no cover - depends on the environment
         raise ImportError(
             "Reading elevation tiles needs rasterio, which is an optional "
-            "dependency: pip install 'valma_bike_and_walk[dem]'. Downloading "
+            "dependency: pip install rasterio. Downloading "
             "them does not."
         ) from error
     _prepare_gdal(rasterio)

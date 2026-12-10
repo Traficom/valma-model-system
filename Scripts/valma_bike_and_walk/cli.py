@@ -1054,8 +1054,8 @@ def cmd_view(args: argparse.Namespace) -> int:
         from valma_bike_and_walk.viewer.server import serve
     except ImportError as error:
         raise SystemExit(
-            "valma view needs the viewer extra: pip install "
-            f"'valma_bike_and_walk[viewer]' (missing: {error.name})"
+            "valma view needs fastapi, uvicorn, mapbox-vector-tile and pyarrow: pip install "
+            f"fastapi uvicorn mapbox-vector-tile pyarrow (missing: {error.name})"
         ) from None
 
     mode = _links_mode(args)

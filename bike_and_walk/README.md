@@ -97,14 +97,23 @@ region that is 21 MB against 128 MB.
 
 ## Install
 
-Python ≥ 3.10.
+This package is part of `valma-model-system`. The code is in
+`Scripts/valma_bike_and_walk`, its tests in `Scripts/tests/bike_and_walk`, and
+this README, the docs and helper scripts in `bike_and_walk/`. It is not
+pip-installed: `valma_travel.py` runs from `Scripts`, which puts the package on
+the path.
+
+Python 3.11 (EMME 25's). From `Scripts`:
 
 ```bash
-uv sync                 # core
-uv sync --extra dev     # + pytest/ruff/black/mypy
-uv sync --extra viz     # + networkx/matplotlib, only for to_networkx()/plotting
-uv sync --extra dem     # + rasterio, only for reading cached elevation tiles
+pip install -r requirements.txt   # what a model run needs (what VALMA-UI installs)
+pipenv install --dev              # + osmium, truststore, networkx, rasterio, pytest:
+                                  #   preparing link layers, and the tests
 ```
+
+The commands below are written as `valma <command>`. Without the old console
+script, run them from `Scripts` as `python -m valma_bike_and_walk.cli <command>`.
+The viewer (`valma view`) also needs `fastapi uvicorn mapbox-vector-tile pyarrow`.
 
 You also need an OpenStreetMap extract of your own.
 [Geofabrik](https://download.geofabrik.de/europe/finland.html) publishes a daily
@@ -1419,13 +1428,14 @@ plain single-point method be the same code.
 
 ## Development
 
+From `Scripts`:
+
 ```bash
-uv run pytest
-uv run ruff check . && uv run black . && uv run mypy src/
+pipenv run pytest tests/bike_and_walk
 ```
 
 The test suite needs no downloaded data. pyosmium can *write* a `.osm.pbf` as
-well as read one, so `tests/conftest.py` builds tiny extracts by hand — a
+well as read one, so `Scripts/tests/bike_and_walk/conftest.py` builds tiny extracts by hand — a
 five-node grid, a lollipop way, a boundary relation — and the extract stage is
 tested against real parsing rather than a mock. Everything else is small
 hand-built link layers and demand matrices, so the whole suite runs in seconds.

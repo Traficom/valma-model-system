@@ -81,7 +81,7 @@ import numpy as np
 from scipy.sparse import coo_matrix, csr_matrix, diags, issparse
 from scipy.sparse.csgraph import dijkstra
 
-from tests.reference.scipy_matrix import DEFAULT_CHUNK_BYTES, csr_of
+from .scipy_matrix import DEFAULT_CHUNK_BYTES, csr_of
 from valma_bike_and_walk.network import RoutableNetwork
 from valma_bike_and_walk.zones import Zones
 
