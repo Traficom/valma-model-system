@@ -62,6 +62,10 @@ class ModelSystem:
     freight_matrices_path: Path (optional)
         Directory path where freight demand is found.
         If None, freight demand is taken from base matrices.
+    bike_and_walk_config: Path (optional)
+        Directory with walk.toml and bike.toml for valma_bike_and_walk.
+        If given, walk and bike LOS come from it wherever it routes,
+        and walk and bike demand is assigned with it at the end.
     """
 
     def __init__(self,
@@ -74,7 +78,8 @@ class ModelSystem:
                  mode_dest_calibration_path: Optional[str] = None,
                  municipality_calibration_path: Optional[str] = None,
                  long_dist_matrices_path: Optional[Path] = None,
-                 freight_matrices_path: Optional[Path] = None):
+                 freight_matrices_path: Optional[Path] = None,
+                 bike_and_walk_config: Optional[Path] = None):
         self.ass_model = cast(Union[MockAssignmentModel,EmmeAssignmentModel], assignment_model) #type checker hint
         self.zone_numbers: numpy.ndarray = self.ass_model.zone_numbers
 
@@ -123,6 +128,19 @@ class ModelSystem:
             results_path / DEMAND_MATRIX_FOLDER / subfolder)
         self.los_matrices = MatrixData(
             results_path / LOS_MATRIX_FOLDER / subfolder)
+
+        # Walk and bike LOS and link volumes from valma_bike_and_walk.
+        # Imported only when used, so the model runs without the package.
+        self._bike_and_walk = None
+        self._bike_and_walk_los: Dict[str, Dict[str, Dict[str, numpy.ndarray]]] = {}
+        if bike_and_walk_config is not None:
+            from valma_bike_and_walk import valma as bike_and_walk
+            self._bike_and_walk = bike_and_walk.Setup(
+                config_dir=Path(bike_and_walk_config),
+                zone_data_file=Path(zone_data_path),
+                submodel=submodel,
+                output_dir=results_path / "bike_and_walk")
+
         parameters_path = Path(__file__).parent / "parameters" / "demand"
         foreign_external_path = self.basematrices.path / "ext_foreign_passenger_vrk.omx"
         home_based_purposes = []
@@ -184,6 +202,90 @@ class ModelSystem:
         self.mode_share: List[Dict[str,Any]] = []
         self.convergence = []
 
+    def _set_bike_and_walk_los(self, tp: str, soft_mode_impedance):
+        """Lay valma_bike_and_walk LOS over the period's own walk and bike LOS.
+
+        Called once per period with the walk and bike LOS its initial
+        assignment returns. Cells it does not route keep these values.
+        """
+        if self._bike_and_walk is None or not soft_mode_impedance:
+            return
+        from valma_bike_and_walk import valma as bike_and_walk
+        baseline = {mtx_type: soft_mode_impedance[mtx_type]
+                    for mtx_type in ("time", "dist")
+                    if mtx_type in soft_mode_impedance}
+        self._bike_and_walk_los[tp] = bike_and_walk.skims(
+            self._bike_and_walk, self.zone_numbers, baseline)
+
+    def _use_bike_and_walk_los(self, tp: str, impedance):
+        """Replace walk and bike LOS in one period's impedance, in place.
+
+        Walk and bike LOS do not depend on the period, so a period whose
+        initial assignment returned none (e.g. aht, when only pt computes
+        soft-mode LOS) gets the one period's LOS that exists.
+        """
+        los = self._bike_and_walk_los.get(tp)
+        if los is None and len(self._bike_and_walk_los) == 1:
+            los = next(iter(self._bike_and_walk_los.values()))
+        for mtx_type, mode_mtx in (los or {}).items():
+            for mode, mtx in mode_mtx.items():
+                if mode in impedance.get(mtx_type, {}):
+                    impedance[mtx_type][mode] = mtx.copy()
+        return impedance
+
+    def _assign_bike_and_walk(self, matrices: MatrixData) -> dict:
+        """Assign walk and bike demand from `matrices` with valma_bike_and_walk.
+
+        Returns
+        -------
+        dict
+            key : str
+                Mode (walk/bike)
+            value : valma_bike_and_walk.valma.ModeVolumes
+                Volumes file and person kms per time period
+        """
+        if self._bike_and_walk is None:
+            return {}
+        from valma_bike_and_walk import valma as bike_and_walk
+        periods = [ap.name for ap in self.ass_model.assignment_periods]
+        demand = {}
+        for tp in dict.fromkeys(periods + ["vrk"]):
+            path = matrices.path / f"demand_{tp}.omx"
+            if path.is_file():
+                demand[tp] = path
+        if not demand:
+            log.warn(f"No demand matrices in {matrices.path}; "
+                     + "walk and bike demand not assigned")
+            return {}
+        log.info("Assigning walk and bike demand with valma_bike_and_walk...")
+        return bike_and_walk.assign(self._bike_and_walk, demand)
+
+    def _aggregate_results(self, bike_and_walk_volumes: dict):
+        """Aggregate and print assignment results.
+
+        With valma_bike_and_walk, EMME's own walk and bike link volumes
+        are left out, and kms from valma_bike_and_walk reported instead:
+        the daily ones in vehicle_kilometers_by_mode.txt, beside the other
+        modes, and every period in bike_and_walk_kilometers.txt. They are
+        person kms over the whole route, not only inside the submodel area.
+        """
+        exclude = ("walk", "bike") if self._bike_and_walk is not None else ()
+        self.ass_model.aggregate_results(
+            self.resultdata, self.linkdata, exclude_classes=exclude)
+        if bike_and_walk_volumes:
+            for mode, volumes in bike_and_walk_volumes.items():
+                if "vrk" in volumes.kilometres:
+                    self.resultdata.print_line(
+                        "{}:\t{:1.0f}".format(mode, volumes.kilometres["vrk"]),
+                        "vehicle_kilometers_by_mode")
+                log.info(f"{mode.capitalize()} link volumes in {volumes.gpkg}")
+            self.resultdata.print_data(
+                pandas.DataFrame({
+                    mode: pandas.Series(volumes.kilometres)
+                    for mode, volumes in bike_and_walk_volumes.items()}),
+                "bike_and_walk_kilometers.txt")
+        self.resultdata.flush()
+
     def _init_demand_model(self, tour_purposes: List[TourPurpose]):
         return TravelDemandModel(
             self._zone_datas["domestic"], self.resultdata, tour_purposes)
@@ -240,8 +342,12 @@ class ModelSystem:
         if is_last_iteration and not self.ass_model.use_free_flow_speeds:
             for mode in daily_matrices:
                 daily_matrices[mode] += daily_matrices[mode].T # Convert from tours to trips
+            # Daily matrices are over the zone data's zones, which can be
+            # fewer than the network's (e.g. foreign zones without data)
             with self.demand_matrices.open(
-                    "demand", "vrk", self.zone_numbers, m='w') as mtx:
+                    "demand", "vrk",
+                    numpy.asarray(self._zone_datas["domestic"].zone_numbers),
+                    m='w') as mtx:
                 for mode in daily_matrices:
                     mtx[mode] = daily_matrices[mode]
 
@@ -315,6 +421,12 @@ class ModelSystem:
         # create attributes and background variables to network
         self.ass_model.prepare_network(
             self.car_dist_cost, self.car_time_cost, car_time_files)
+        if self._bike_and_walk is not None:
+            # EMME's own end-of-run bike assignment would only produce LOS
+            # and volumes that are replaced by ours, so skip it. EMME
+            # creates its periods in prepare_network, so not earlier.
+            for ap in self.ass_model.assignment_periods:
+                ap.assign_bikes_at_end = False
         self.dtm = dt.DirectDepartureTimeModel(self.ass_model)
 
         self.ass_model.calc_transit_cost(self.transit_cost)
@@ -335,7 +447,7 @@ class ModelSystem:
                     for ass_class in ap.assignment_modes:
                         self.dtm.demand[tp][ass_class] = mtx[ass_class]
             if not is_car_end_assignment:
-                ap.init_assign()
+                self._set_bike_and_walk_los(tp, ap.init_assign())
         if self.long_dist_matrices is not None:
             self.dtm.init_demand(param.long_dist_simple_classes)
             self._add_external_demand(
@@ -354,6 +466,7 @@ class ModelSystem:
             impedance[tp] = (ap.end_assign(not is_car_end_assignment)
                              if is_end_assignment
                              else ap.assign(self.ass_classes))
+            self._use_bike_and_walk_los(tp, impedance[tp])
             validate_assignment(impedance[tp], tp, self.ass_classes, 
                                 self.zone_numbers, self.resultdata)
             if is_end_assignment:
@@ -361,8 +474,9 @@ class ModelSystem:
                     self._save_to_omx(impedance[tp], tp)
                 impedance.clear()
         if is_end_assignment:
-            self.ass_model.aggregate_results(self.resultdata, self.linkdata)
-            self.resultdata.flush()
+            volumes = ({} if is_car_end_assignment
+                       else self._assign_bike_and_walk(self.basematrices))
+            self._aggregate_results(volumes)
         return impedance
 
     def run_iteration(self, previous_iter_impedance, iteration=None):
@@ -461,13 +575,17 @@ class ModelSystem:
             tp = ap.name
             impedance[tp] = (ap.end_assign() if iteration=="last"
                              else ap.assign(self.ass_classes))
+            self._use_bike_and_walk_los(tp, impedance[tp])
             if iteration=="last":
                 if not isinstance(self.ass_model, MockAssignmentModel):
                     self._save_to_omx(impedance[tp], tp)
                 impedance.clear()
         if iteration=="last":
-            self.ass_model.aggregate_results(self.resultdata, self.linkdata)
-            self.resultdata.flush()
+            # Demand matrices are saved only with EMME; with the mock
+            # assignment, any found would be from some earlier run.
+            volumes = ({} if isinstance(self.ass_model, MockAssignmentModel)
+                       else self._assign_bike_and_walk(self.demand_matrices))
+            self._aggregate_results(volumes)
         return impedance
 
     def _save_demand_to_omx(self, ap: AssignmentPeriod):
