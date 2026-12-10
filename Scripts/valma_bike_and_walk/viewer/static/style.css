@@ -1,0 +1,85 @@
+:root {
+  --bg: #ffffff;
+  --fg: #1d1f23;
+  --muted: #6b7079;
+  --line: #e3e5e8;
+  --accent: #0b7285;
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1b1d21; --fg: #e8eaed; --muted: #9aa0a6; --line: #33363b; --accent: #66d9e8;
+  }
+}
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); }
+#map { position: absolute; inset: 0 340px 0 0; }
+#panel {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 340px; box-sizing: border-box;
+  overflow-y: auto; border-left: 1px solid var(--line); background: var(--bg); padding: 12px 14px;
+}
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+h1 { font-size: 16px; margin: 0 0 8px; }
+h2 { font-size: 13px; margin: 14px 0 6px; }
+#summary { color: var(--muted); font-size: 12px; }
+section { border-top: 1px solid var(--line); padding: 10px 0; }
+label { display: block; margin: 0 0 8px; color: var(--muted); }
+label select, label input[type="range"] { display: block; width: 100%; margin-top: 3px; }
+label.check { display: flex; gap: 6px; align-items: center; color: var(--fg); }
+select { font: inherit; padding: 3px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; }
+.hint { color: var(--muted); }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+td, th { padding: 2px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.bar { height: 10px; border-radius: 2px; margin: 4px 0 2px; }
+.scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
+a.link { color: var(--accent); cursor: pointer; }
+button {
+  font: inherit; margin-top: 8px; padding: 4px 10px; border-radius: 4px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+}
+button:hover { border-color: var(--accent); }
+#flow-status { color: var(--muted); }
+#muni-search {
+  font: inherit; width: 100%; box-sizing: border-box; margin: 2px 0 6px; padding: 4px 6px;
+  background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 4px;
+}
+.scroll { max-height: 320px; overflow-y: auto; }
+#plot {
+  position: absolute; left: 16px; bottom: 36px; width: min(640px, calc(100% - 372px)); box-sizing: border-box;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18);
+}
+#plot header { align-items: center; }
+#plot h2 { margin: 0; }
+#plot-close { margin: 0; padding: 0 8px; font-size: 16px; line-height: 22px; }
+#plot-svg { width: 100%; height: auto; display: block; }
+#plot-svg .axis { stroke: var(--muted); }
+#plot-svg .grid { stroke: var(--line); }
+#plot-svg text { fill: var(--muted); font-size: 11px; }
+#plot-svg text.name { fill: var(--fg); font-size: 11px; }
+#plot-svg circle { fill: var(--accent); fill-opacity: 0.45; stroke: var(--accent); stroke-width: 0.8; cursor: pointer; }
+#plot-svg circle:hover { fill-opacity: 0.9; }
+#plot-svg circle.sel { fill: #e8590c; stroke: #e8590c; fill-opacity: 0.9; }
+#plot-svg .fit { stroke: #e8590c; stroke-width: 1.5; stroke-dasharray: 5 4; }
+#plot-stats { margin: 4px 0 0; }
+@media (max-width: 720px) {
+  #plot { left: 8px; right: 8px; width: auto; bottom: calc(45% + 8px); }
+}
+#tl-svg { width: 100%; height: auto; display: block; margin-top: 4px; }
+#tl-svg text { fill: var(--muted); font-size: 10px; }
+#tl-svg text.val { fill: var(--fg); }
+#tl-svg .bar { fill: var(--accent); }
+#tl-svg .bar-b { fill: none; stroke: #e8590c; stroke-width: 1.5; }
+#tl-svg .axis { stroke: var(--muted); }
+#muni-table th { position: sticky; top: 0; background: var(--bg); cursor: pointer; user-select: none; }
+#muni-table tbody tr { cursor: pointer; }
+#muni-table tbody tr:hover, #muni-table tr.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+#flow-status table { color: var(--fg); }
+#status {
+  position: absolute; left: 10px; bottom: 10px; padding: 4px 8px; border-radius: 4px;
+  background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 12px; display: none;
+}
+@media (max-width: 720px) {
+  #map { inset: 0 0 45% 0; }
+  #panel { top: 55%; width: 100%; border-left: 0; border-top: 1px solid var(--line); padding: 10px 16px; }
+}
