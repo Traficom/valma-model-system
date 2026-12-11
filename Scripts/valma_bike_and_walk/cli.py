@@ -2054,7 +2054,7 @@ def cmd_pipeline(args: argparse.Namespace) -> int:
 
     files: list[Path] = list(getattr(args, "config_files", []))
     if not files:
-        raise SystemExit("valma pipeline needs settings files: valma pipeline -c scenarios/<name>.toml")
+        raise SystemExit("valma pipeline needs settings files: valma pipeline -c valma_bike_and_walk/scenarios/<name>.toml")
     flags = [token for path in files for token in ("-c", str(path))]
 
     def resolve(argv: list[str]) -> argparse.Namespace | None:

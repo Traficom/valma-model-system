@@ -79,5 +79,7 @@ project.mtbx-wal
 # on first use and keeps them beside the code)
 __pycache__/
 
-# valma_bike_and_walk command-line runs write here by default (also its tests)
+# valma_bike_and_walk command-line runs write here by default (also its tests),
+# and keep their network, DEM and OSM caches in .cache
 Scripts/output/
+Scripts/.cache/

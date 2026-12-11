@@ -13,14 +13,14 @@ extends = "base.toml"
 scenario = "bike"
 mode = "bike"                       # "bike" or "walk"
 
-demand = "../data/demand_vrk.omx"  # placeholder: point at the real OD demand
+demand = "../../data/demand_vrk.omx"  # placeholder: point at the real OD demand
 demand_matrix = "{mode}"
 
 [dem]
 # The NLS API key is read from the MML_API_KEY environment variable.
 
 [extract]
-pbf = "../finland-highways.osm.pbf"
+pbf = "../../finland-highways.osm.pbf"
 
 [matrix]
 max_minutes = 90.0
@@ -36,4 +36,4 @@ zones = "data/2023_zonedata--dev-template.gpkg"
 id-column = "input_zone_id"
 
 [overlay]
-baseline = "../data/demand_vrk.omx"  # the baseline demand to overlay on top of
+baseline = "../../data/demand_vrk.omx"  # the baseline demand to overlay on top of

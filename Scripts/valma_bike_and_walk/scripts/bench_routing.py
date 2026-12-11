@@ -12,7 +12,7 @@ Runs the same scenarios through three implementations on one network:
 Every scenario's results are compared between implementations, so a speed-up
 that changed the answer would show up in the same table.
 
-    python bike_and_walk/scripts/bench_routing.py --links output/bike_links.gpkg --mode bike \\
+    python valma_bike_and_walk/scripts/bench_routing.py --links output/bike_links.gpkg --mode bike \\
         --zones data/zones.gpkg --population-column population --workers 14
 
 Needs psutil (for memory across worker processes; EMME ships it). The script
@@ -36,7 +36,7 @@ import psutil
 from scipy.sparse import coo_matrix, csr_matrix
 from scipy.spatial import cKDTree
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from tests.bike_and_walk.reference import scipy_assignment, scipy_matrix  # noqa: E402
 from valma_bike_and_walk import assignment, matrix, routing  # noqa: E402

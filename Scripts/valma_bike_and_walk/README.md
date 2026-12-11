@@ -48,7 +48,7 @@ from the tags, so an edit takes effect without there being a second place to
 change. And because every row keeps its `link_id` all the way through the graph,
 an assignment's volumes come back **on the rows you edited**.
 
-See the module docstring in [`links.py`](src/valma_bike_and_walk/links.py) for
+See the module docstring in [`links.py`](links.py) for
 the column-by-column contract.
 
 ### 2. Speeds come from the way, not from `maxspeed`
@@ -60,7 +60,7 @@ travel times come out far too optimistic.
 
 Instead, speed is derived from the two tags that actually govern how fast a
 person moves — `highway` (what kind of way it is) and `surface` (what it is made
-of) — via explicit, reviewable profiles in [`speeds.py`](src/valma_bike_and_walk/speeds.py):
+of) — via explicit, reviewable profiles in [`speeds.py`](speeds.py):
 
 | | walking | cycling |
 |---|---|---|
@@ -85,7 +85,7 @@ Python.
 
 The same information lives here in a handful of numpy arrays in CSR layout,
 searched by Dijkstra kernels compiled with [Numba](https://numba.pydata.org/)
-([`routing.py`](src/valma_bike_and_walk/routing.py)). A search costs what it
+([`routing.py`](routing.py)). A search costs what it
 explores rather than what the network holds, stops once it has found everything
 it was asked for, and does its follow-up work — aggregating a zone row, loading
 demand onto the shortest-path tree — in the same compiled loop. Nodes are
@@ -97,11 +97,11 @@ region that is 21 MB against 128 MB.
 
 ## Install
 
-This package is part of `valma-model-system`. The code is in
-`Scripts/valma_bike_and_walk`, its tests in `Scripts/tests/bike_and_walk`, and
-this README, the docs and helper scripts in `bike_and_walk/`. It is not
-pip-installed: `valma_travel.py` runs from `Scripts`, which puts the package on
-the path.
+This package is part of `valma-model-system`, in
+`Scripts/valma_bike_and_walk` with this README, its settings files
+(`scenarios/`), docs (`docs/`) and helper scripts (`scripts/`). Its tests are in
+`Scripts/tests/bike_and_walk`. It is not pip-installed: `valma_travel.py` runs
+from `Scripts`, which puts the package on the path.
 
 Python 3.11 (EMME 25's). From `Scripts`:
 
@@ -285,7 +285,7 @@ cutoff instead of `--max-minutes`. A model system wanting both skims runs the
 overlay twice, once per quantity, against its own time and distance baselines:
 
 ```bash
-valma matrix  --mode bike -c scenarios/bike.toml --distance
+valma matrix  --mode bike -c valma_bike_and_walk/scenarios/bike.toml --distance
 valma overlay --mode bike --baseline data/time_vrk.omx --baseline-matrix bike \
               --max-minutes 120 --out output/skim_time_vrk.omx
 valma overlay --mode bike --quantity distance \
@@ -376,7 +376,7 @@ shortest paths and sums the result per link — **all-or-nothing** assignment.
 It ignores congestion, which for footpaths and bike lanes is the right
 trade-off: they essentially never reach the capacity that makes traffic
 reroute. See the module docstring in
-[`assignment.py`](src/valma_bike_and_walk/assignment.py) for when that stops
+[`assignment.py`](assignment.py) for when that stops
 holding and what the standard fixes are.
 
 `--demand` takes any of three shapes, picked by file extension:
@@ -471,7 +471,7 @@ cached, so later runs start straight away.
 
 ### From VALMA
 
-[`valma_bike_and_walk.valma`](src/valma_bike_and_walk/valma.py) is the whole
+[`valma_bike_and_walk.valma`](valma.py) is the whole
 interface the VALMA model system calls, in process (see
 [docs/emme-deployment.md](docs/emme-deployment.md) for installing into EMME's
 Python). VALMA turns it on with `--bike-and-walk-config DIR` (or
@@ -548,9 +548,9 @@ demand = "../data/demand_2040.omx"
 ```
 
 ```bash
-valma assign -c scenarios/2040.toml                  # -> output/2040/
-valma assign -c scenarios/2040.toml --mode walk      # {mode} follows along
-valma assign -c scenarios/2040.toml --show-config    # what it would run with, and why
+valma assign -c valma_bike_and_walk/scenarios/2040.toml                  # -> output/2040/
+valma assign -c valma_bike_and_walk/scenarios/2040.toml --mode walk      # {mode} follows along
+valma assign -c valma_bike_and_walk/scenarios/2040.toml --show-config    # what it would run with, and why
 ```
 
 - **Paths are relative to the file they are written in**, not to where valma is
@@ -578,8 +578,8 @@ settings files can be committed.
 ### The whole chain, only where something changed
 
 ```bash
-valma pipeline -c scenarios/bike.toml --dry-run   # what would run, and why
-valma pipeline -c scenarios/bike.toml             # extract, dem, traffic, connect, matrix, overlay, assign
+valma pipeline -c valma_bike_and_walk/scenarios/bike.toml --dry-run   # what would run, and why
+valma pipeline -c valma_bike_and_walk/scenarios/bike.toml             # extract, dem, traffic, connect, matrix, overlay, assign
 ```
 
 `valma pipeline` runs the steps from OSM to the travel-time matrix and the
@@ -1166,7 +1166,7 @@ itself as a change, so `rebuild_volumes = true` rebuilds only when traffic runs
 for some other reason.
 
 ```bash
-valma traffic -c scenarios/bike.toml --links output/bike/bike_links.gpkg --rebuild-volumes
+valma traffic -c valma_bike_and_walk/scenarios/bike.toml --links output/bike/bike_links.gpkg --rebuild-volumes
 ```
 
 Run it after `extract` and before anything routes: it is a link-layer stage, for
@@ -1399,7 +1399,7 @@ planned features: [docs/viewer-design.md](docs/viewer-design.md).
 ## Layout
 
 ```
-src/valma_bike_and_walk/
+Scripts/valma_bike_and_walk/
 ├── config.py      coordinate systems, mode names, cache paths
 ├── cache.py       cache keys: when a cached file is still current
 ├── speeds.py      walk/bike speed profiles
@@ -1417,7 +1417,10 @@ src/valma_bike_and_walk/
 ├── progress.py    a progress line with an ETA, for the slow loops
 ├── gpkg.py        draw a per-edge result back onto the link layer
 ├── config_file.py TOML settings files layered under the command line
-└── cli.py         extract / dem / traffic / build / matrix / assign
+├── cli.py         extract / dem / traffic / build / matrix / assign
+├── scenarios/     settings files: base.toml, and bike.toml / walk.toml extending it
+├── docs/          design notes, and running inside EMME's Python
+└── scripts/       benchmarks and counter comparisons, run from Scripts
 ```
 
 Data flows one way: `osm` → `links` → `network` → (`centroids` or `zones` +)

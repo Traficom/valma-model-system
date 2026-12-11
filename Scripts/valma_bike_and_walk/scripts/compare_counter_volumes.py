@@ -1,6 +1,6 @@
 """Compare modeled bike volumes with observed bicycle counter averages.
 
-Reads the same settings files as ``valma``: ``-c scenarios/bike.toml`` takes
+Reads the same settings files as ``valma``: ``-c valma_bike_and_walk/scenarios/bike.toml`` takes
 the count lines and observed averages from the ``[view]`` settings, the volumes
 from ``<output_dir>/<scenario>/<mode>_volumes.gpkg`` (where ``valma assign
 --gpkg`` writes them) and writes its results into that same folder. Any flag
