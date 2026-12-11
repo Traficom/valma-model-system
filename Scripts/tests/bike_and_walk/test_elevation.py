@@ -509,9 +509,10 @@ def test_the_cap_follows_the_actual_step_on_a_short_link():
 
 
 def test_a_steep_but_believable_hill_is_untouched():
+    # 14 %: steep for a street, but under MAX_PROFILE_GRADE.
     links = links_frame([{"coords": [(0.0, 0.0), (200.0, 0.0)]}], crs=PROJECTED_CRS)
-    profile = elevation.link_profiles(links, slope_sampler(0.25))
-    assert profile["ascent_m"].iloc[0] == pytest.approx(50.0)
+    profile = elevation.link_profiles(links, slope_sampler(0.14))
+    assert profile["ascent_m"].iloc[0] == pytest.approx(28.0)
 
 
 def test_a_gap_in_the_dem_is_read_as_flat_rather_than_poisoning_the_total():

@@ -1368,6 +1368,10 @@ def link_profiles(
         )
         step = np.where(unknown, 0.0, step)
 
+    # Kept unclipped for the structure-adjacent check below: clipped, no link
+    # could ever be steeper than max_grade, and that check would never fire.
+    unclipped = np.where(np.abs(step) < dead_band_m, 0.0, step)
+
     # Capped before the dead band, so the two thresholds stay independent.
     limit = max_grade * step_m[owner]
     steep = np.abs(step) > limit
@@ -1402,7 +1406,15 @@ def link_profiles(
         profile.loc[flat, ["ascent_m", "descent_m"]] = 0.0
         profile.loc[flat, "z_v"] = profile.loc[flat, "z_u"]
 
-    _remove_structure_adjacent_spikes(links, profile, flat, context)
+    unclipped_ascent = np.bincount(
+        owner, weights=np.maximum(unclipped, 0.0), minlength=n
+    )
+    unclipped_descent = np.bincount(
+        owner, weights=np.maximum(-unclipped, 0.0), minlength=n
+    )
+    _remove_structure_adjacent_spikes(
+        links, profile, flat, context, (unclipped_ascent, unclipped_descent)
+    )
 
     return profile
 
@@ -1422,8 +1434,15 @@ def _remove_structure_adjacent_spikes(
     profile: pd.DataFrame,
     structure: np.ndarray,
     context: gpd.GeoDataFrame | None = None,
+    unclipped: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> None:
-    """Discard steep DEM changes on links touching a bridge or tunnel."""
+    """
+    Discard steep DEM changes on links touching a bridge or tunnel.
+
+    ``unclipped`` is each link's ascent and descent before the steps were
+    clipped to :data:`MAX_PROFILE_GRADE`, which is what "steep" is judged on;
+    without it, the profile's own (clipped) values are.
+    """
     source = links if context is None else context
     source_structure = structure if context is None else _structure_mask(context)
     if not source_structure.any() or not {"u", "v"}.issubset(links.columns):
@@ -1440,8 +1459,11 @@ def _remove_structure_adjacent_spikes(
         return
 
     length = shapely.length(_projected(links).geometry.to_numpy())
-    ascent = profile["ascent_m"].to_numpy(dtype=float)
-    descent = profile["descent_m"].to_numpy(dtype=float)
+    if unclipped is None:
+        ascent = profile["ascent_m"].to_numpy(dtype=float)
+        descent = profile["descent_m"].to_numpy(dtype=float)
+    else:
+        ascent, descent = unclipped
     with np.errstate(divide="ignore", invalid="ignore"):
         ascent_grade = np.divide(
             ascent, length, out=np.zeros_like(ascent), where=length > 0
