@@ -328,13 +328,16 @@ class EmmeAssignmentModel(AssignmentModel):
                     roadtype = "walkway"
                     linktime = link.length / 5
                 if ykr_attr_exists:
-                    match link[param.ykr_attr][0]:
-                        case 'K':
-                            ykr_type = "urban"
-                        case 'M':
-                            ykr_type = "rural"
-                        case _:
-                            ykr_type = "unknown"
+                    try:
+                        match link[param.ykr_attr][0]:
+                            case 'K':
+                                ykr_type = "urban"
+                            case 'M':
+                                ykr_type = "rural"
+                            case _:
+                                ykr_type = "unknown"
+                    except IndexError:
+                        ykr_type = "unknown"
                 else:
                     ykr_type = "unknown"
                 for ass_class in ass_classes:
