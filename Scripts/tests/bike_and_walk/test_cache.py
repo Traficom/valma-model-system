@@ -14,6 +14,7 @@ import pytest
 from valma_bike_and_walk import network as network_module
 from valma_bike_and_walk.cache import (
     file_stamp,
+    layer_stamp,
     make_key,
     read_sidecar,
     sidecar_path,
@@ -83,11 +84,11 @@ def later(path):
     os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
 
 
-def edit_link(path, link_id, speed_kmh):
+def edit_link(path, link_id, speed_kmh, mode="walk"):
     """Set one link's speed override, the way an edit in QGIS would."""
-    links = read_links(path)
+    links = read_links(path, mode)
     links.loc[links["link_id"] == link_id, "speed_override_kmh"] = speed_kmh
-    write_links(links, path)
+    write_links(links, path, mode)
     later(path)
 
 
@@ -96,7 +97,7 @@ def links_path(chain_pbf, tmp_path):
     path, _ = build_links(
         settings_for(chain_pbf, tmp_path),
         "walk",
-        links_path=tmp_path / "out" / "walk_links.gpkg",
+        links_path=tmp_path / "out" / "network.gpkg",
     )
     return path
 
@@ -153,7 +154,42 @@ def test_an_unchanged_layer_reuses_its_graph(links_path, tmp_path, builds):
     network_for_links(links_path, "walk", graph)
 
     assert builds == ["walk"]
-    assert stored_network_key(graph)["links"] == file_stamp(links_path)
+    assert stored_network_key(graph)["links"] == layer_stamp(links_path, "walk")
+
+
+def test_a_layer_stamp_follows_its_own_layer_only(links_path):
+    walk = layer_stamp(links_path, "walk")
+    assert walk["layer"] == "walk" and walk["rows"] == 3
+    assert layer_stamp(links_path, "bike") is None
+
+    write_links(read_links(links_path, "walk"), links_path, "bike")
+    assert layer_stamp(links_path, "walk") == walk
+    assert layer_stamp(links_path, "bike") is not None
+
+
+def test_writing_the_other_modes_layer_keeps_this_graph(links_path, tmp_path, builds):
+    graph = tmp_path / "cache" / "walk.npz"
+    network_for_links(links_path, "walk", graph)
+
+    # The bike pipeline writing its layer into the same GeoPackage.
+    write_links(read_links(links_path, "walk"), links_path, "bike")
+    later(links_path)
+    network_for_links(links_path, "walk", graph)
+
+    assert builds == ["walk"]
+
+
+def test_connectors_added_beside_the_layer_rebuild_its_graph(
+    links_path, tmp_path, builds
+):
+    graph = tmp_path / "cache" / "walk.npz"
+    network_for_links(links_path, "walk", graph)
+
+    links = read_links(links_path, "walk")
+    write_links(links.iloc[:0], links_path, "walk_connectors")
+    network_for_links(links_path, "walk", graph)
+
+    assert builds == ["walk", "walk"]
 
 
 def test_an_edited_layer_rebuilds_its_graph(links_path, tmp_path, builds):
@@ -262,6 +298,18 @@ def test_an_explicit_link_layer_is_never_overwritten_by_extract(
     assert len(links) == 3
     assert (links["speed_override_kmh"] == 1.0).sum() == 1
     assert not sidecar_path(links_path).exists()
+
+
+def test_extracting_another_mode_adds_its_layer_and_keeps_the_edits(
+    chain_pbf, links_path, tmp_path
+):
+    edit_link(links_path, 0, 1.0)
+
+    build_links(settings_for(chain_pbf, tmp_path), "bike", links_path=links_path)
+
+    walk = read_links(links_path, "walk")
+    assert (walk["speed_override_kmh"] == 1.0).sum() == 1
+    assert len(read_links(links_path, "bike")) == 3
 
 
 # --------------------------------------------------------------------------

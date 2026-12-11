@@ -4,14 +4,30 @@ import argparse
 import os
 from pathlib import Path
 
+import geopandas as gpd
 import numpy as np
 import pytest
+import shapely
 
 from valma_bike_and_walk.pipeline import build_plan, run_pipeline
 
 
+def write_layer(path: Path, layer: str, text: str) -> None:
+    """A one-row layer in a real GeoPackage, written the way GDAL writes any."""
+    gpd.GeoDataFrame(
+        {"text": [text]}, geometry=[shapely.Point(0, 0)], crs="EPSG:3067"
+    ).to_file(path, layer=layer, driver="GPKG")
+
+
+def read_layer(path: Path, layer: str) -> str:
+    return str(gpd.read_file(path, layer=layer)["text"].iloc[0])
+
+
 class World:
-    """Fake commands over real files, so stamps and in-place writes are real."""
+    """
+    Fake commands over real files, so stamps and in-place writes are real: the
+    links and connectors are layers of one network GeoPackage, as they really are.
+    """
 
     def __init__(
         self, root: Path, volumes: bool = True, baseline: bool = True, demand: bool = True
@@ -22,7 +38,7 @@ class World:
         self.zones = root / "zones.gpkg"
         self.baseline = root / "baseline.omx"
         self.demand = root / "demand.omx"
-        self.links = root / "out" / "bike_links.gpkg"
+        self.links = root / "out" / "network.gpkg"
         self.travel_times = root / "out" / "travel_times_bike.npz"
         self.overlaid = root / "out" / "overlaid.omx"
         for path in (self.pbf, self.volumes, self.zones, self.baseline, self.demand):
@@ -37,7 +53,7 @@ class World:
     def resolve(self, argv):
         command = argv[0]
         args = argparse.Namespace(
-            command=command, links=self.links, mode="bike", connectors=None,
+            command=command, links=self.links, mode="bike",
             output_dir=self.root / "out", workers=4,
         )
         if command == "extract":
@@ -66,13 +82,15 @@ class World:
         self.ran.append(command)
         if command == self.fail:
             return 1
+        # Every step is told its mode, so none touches the other mode's layers.
+        if "--mode" in argv:
+            assert argv[argv.index("--mode") + 1] == "bike"
         if command == "extract":
-            self.links.write_text("links")
+            write_layer(self.links, "bike", "links")
         elif command in ("dem", "traffic"):
-            with self.links.open("a") as f:
-                f.write(f"+{command}")
+            write_layer(self.links, "bike", read_layer(self.links, "bike") + f"+{command}")
         elif command == "connect":
-            Path(argv[argv.index("--out") + 1]).write_text("connectors")
+            write_layer(self.links, "bike_connectors", "connectors")
         elif command == "matrix":
             self.travel_times.write_text("times")
         elif command == "overlay":
@@ -179,9 +197,25 @@ def test_a_hand_edit_of_the_links_reruns_what_reads_them_after(tmp_path):
     """An override typed in QGIS: connect, matrix and overlay, never extract over it."""
     world = World(tmp_path)
     world.go()
-    touch(world.links, world.links.read_text() + "+edit")
+    write_layer(world.links, "bike", read_layer(world.links, "bike") + "+edit")
     assert world.go()[1] == ["connect", "matrix", "overlay", "assign"]
     assert world.go()[1] == []
+
+
+def test_the_other_mode_writing_its_layers_into_the_network_reruns_nothing(tmp_path):
+    """The walk pipeline shares the GeoPackage; its writes are not bike's inputs."""
+    world = World(tmp_path)
+    world.go()
+    for layer in ("walk", "walk_connectors"):
+        write_layer(world.links, layer, "walk's")
+    assert world.go()[1] == []
+
+
+def test_hand_edited_connectors_rerun_what_routes_with_them(tmp_path):
+    world = World(tmp_path)
+    world.go()
+    write_layer(world.links, "bike_connectors", "redrawn by hand")
+    assert world.go()[1] == ["matrix", "overlay", "assign"]
 
 
 def test_a_missing_output_reruns_its_step(tmp_path):
@@ -226,8 +260,7 @@ def test_assign_without_demand_is_left_out(tmp_path):
 def test_mark_done_adopts_existing_outputs(tmp_path):
     world = World(tmp_path)
     for command in ALL:  # as if each had been run by hand
-        argv = ["connect", "--out", str(tmp_path / "out" / "bike_connectors.gpkg")]
-        world.run(argv if command == "connect" else [command])
+        world.run([command])
     assert world.go(mark_done=True) == (0, [])
     assert world.go()[1] == []
     touch(world.zones, "v2")
@@ -251,7 +284,7 @@ mode = "walk"
 scenario = "base"
 output_dir = "../output"
 cache_dir = "../cache"
-links = "../output/{scenario}/{mode}_links.gpkg"
+links = "../output/{scenario}/network.gpkg"
 centroids = "../data/points.csv"
 id_column = "id"
 demand = "../data/od.csv"
@@ -307,10 +340,13 @@ def test_the_real_commands_run_once_and_then_stay_up_to_date(real_project, tmp_p
     ran = ("extract", "connect", "matrix", "assign")
     assert all(first[s].startswith("running") for s in ran)
     out = tmp_path / "output" / "base"
-    assert (out / "walk_links.gpkg").exists() and (out / "travel_times_walk.npz").exists()
+    assert (out / "network.gpkg").exists() and (out / "travel_times_walk.npz").exists()
     assert (out / "link_volumes_walk.npz").exists()
-    # The chain is in one piece, so connect leaves no file and matrix runs without.
-    assert not (out / "walk_connectors.gpkg").exists()
+    # The chain is in one piece, so connect leaves its layer empty, and matrix
+    # runs without connectors.
+    from valma_bike_and_walk.connectors import read_connectors
+
+    assert read_connectors(out / "network.gpkg", "walk") is None
 
     again = pipeline()
     assert {again[s] for s in ran} == {"up to date"}
@@ -372,18 +408,18 @@ def test_an_edited_settings_section_reruns_from_that_step(real_project, tmp_path
     # The base settings end inside [extract], so its new key comes first.
     sections = "[matrix]\nmax_minutes = 30.0\n[connect]\nmin_nodes = 5\n"
     write_settings("include_construction = false\n" + sections)
-    links = tmp_path / "output" / "base" / "walk_links.gpkg"
+    links = tmp_path / "output" / "base" / "network.gpkg"
     before = links.stat().st_mtime_ns
     # Marked so a reuse of the old file, rather than a rebuild, would show.
     from valma_bike_and_walk import links as links_module
 
-    layer = links_module.read_links(links)
+    layer = links_module.read_links(links, "walk")
     layer["speed_override_kmh"] = 1.0
-    links_module.write_links(layer, links)
+    links_module.write_links(layer, links, "walk")
     run = pipeline()
     assert run["extract"].startswith("running (settings changed: include_construction")
     # Really re-extracted from the PBF, not the existing layer reused as it stood.
-    rebuilt = links_module.read_links(links)
+    rebuilt = links_module.read_links(links, "walk")
     assert links.stat().st_mtime_ns != before
     assert rebuilt["speed_override_kmh"].isna().all()
     assert run["connect"].startswith("running") and run["matrix"].startswith("running")
@@ -397,3 +433,22 @@ def test_an_edited_settings_section_reruns_from_that_step(real_project, tmp_path
     statuses = set(pipeline().values()) - {"skipped (--skip)", "skipped (not configured)"}
     assert statuses == {"up to date"}
 
+
+def test_walk_and_bike_pipelines_share_one_network_without_rerunning_each_other(
+    real_project, tmp_path, capsys
+):
+    from valma_bike_and_walk import links as links_module
+    from valma_bike_and_walk.cli import main
+
+    _, pipeline = real_project
+    pipeline()
+    bike = tmp_path / "scenarios" / "bike.toml"
+    bike.write_text('extends = "base.toml"\nmode = "bike"\n', encoding="utf-8")
+    assert main(["pipeline", "-c", str(bike), "--skip", "dem"]) == 0
+
+    network = tmp_path / "output" / "base" / "network.gpkg"
+    assert {"walk", "walk_connectors", "bike", "bike_connectors"} <= set(
+        links_module.layer_names(network)
+    )
+    statuses = set(pipeline().values()) - {"skipped (--skip)", "skipped (not configured)"}
+    assert statuses == {"up to date"}

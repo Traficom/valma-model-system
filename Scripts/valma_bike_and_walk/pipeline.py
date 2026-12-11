@@ -10,8 +10,11 @@ succeeded. What it depends on is recorded, after each success, in
 - the size and modification time of every input file from outside the
   pipeline: the OSM extract, the traffic volumes, the zones, the baseline
   matrix, the demand;
-- the version of every pipeline file it read -- the link layer, the connectors,
-  the travel-time matrix.
+- the version of every pipeline file it read -- the mode's link layer and its
+  connector layer in the network GeoPackage, the travel-time matrix. A layer's
+  version is its own (:func:`~valma_bike_and_walk.cache.layer_stamp`), so the
+  other mode's pipeline writing its layers into the same file changes nothing
+  here.
 
 The link layer is the subtle one, because three steps write it *in place*:
 extract writes it, dem rewrites it, traffic rewrites it again. Its timestamp
@@ -39,7 +42,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from valma_bike_and_walk.cache import file_stamp
+from valma_bike_and_walk.cache import file_stamp, layer_stamp
+from valma_bike_and_walk.links import connectors_layer, links_layer
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +69,29 @@ _NOT_SIGNED = frozenset(
     }
 )
 
-STATE_VERSION = 1
+STATE_VERSION = 2  # 2: link layers stamped by themselves, not the whole file
+
+
+@dataclass(frozen=True)
+class PipelineFile:
+    """A file the pipeline writes and reads back, or one layer of a GeoPackage."""
+
+    path: Path
+    layer: str | None = None
+
+    def stamp(self) -> dict[str, Any] | None:
+        """Its version as it is now, or None while it does not exist."""
+        if self.layer is not None:
+            return layer_stamp(self.path, self.layer)
+        return _stamp(self.path)
+
+    def exists(self) -> bool:
+        return self.stamp() is not None
+
+    def __str__(self) -> str:
+        if self.layer is None:
+            return self.path.name
+        return f"{self.path.name}, layer {self.layer}"
 
 
 @dataclass
@@ -82,17 +108,12 @@ class Step:
     external: list[Path] = field(default_factory=list)
     #: Results that must exist for the step to count as done.
     outputs: list[Path] = field(default_factory=list)
-    #: Pipeline files passed with this flag only when they exist when it runs.
-    optional: dict[str, str] = field(default_factory=dict)
-    #: Pipeline files it writes but may rightly not produce: removed before it
-    #: runs, so a stale one from an earlier run is never mistaken for its result.
-    fresh: list[str] = field(default_factory=list)
 
 
 @dataclass
 class Plan:
     steps: list[Step]
-    files: dict[str, Path]
+    files: dict[str, PipelineFile]
     state_path: Path
     skipped: dict[str, str]
 
@@ -132,13 +153,15 @@ def build_plan(
         raise ValueError("valma matrix cannot run with these settings; see the error above.")
     links = Path(matrix.links).resolve()
     mode = matrix.mode
-    connectors = (
-        Path(matrix.connectors).resolve()
-        if matrix.connectors is not None
-        else links.with_name(f"{links.stem.removesuffix('_links')}_connectors.gpkg")
-    )
     travel_times = (Path(matrix.output_dir) / f"travel_times_{mode}.npz").resolve()
-    files = {"links": links, "connectors": connectors, "travel_times": travel_times}
+    files = {
+        "links": PipelineFile(links, links_layer(mode)),
+        "connectors": PipelineFile(links, connectors_layer(mode)),
+        "travel_times": PipelineFile(travel_times),
+    }
+    # Every step names the mode itself: dem, traffic and connect would
+    # otherwise work on the other mode's layers too.
+    for_mode = ["--mode", mode]
     skipped: dict[str, str] = {name: "--skip" for name in STEPS if name in skip}
     steps: list[Step] = []
 
@@ -157,34 +180,44 @@ def build_plan(
     # own layer. When the pipeline runs extract it is because the layer must
     # be rebuilt, so it has to say so.
     extract = add(
-        "extract", ["extract", "--out", str(links), "--force-reload"], writes=["links"]
+        "extract",
+        ["extract", "--out", str(links), *for_mode, "--force-reload"],
+        writes=["links"],
     )
     if extract is not None:
         if extract.pbf is None:
             raise ValueError("The extract step needs pbf (an OSM extract) in the settings.")
         steps[-1].external = [Path(extract.pbf)]
 
-    add("dem", ["dem", "--links", str(links)], reads=["links"], writes=["links"])
+    add(
+        "dem",
+        ["dem", "--links", str(links), *for_mode],
+        reads=["links"],
+        writes=["links"],
+    )
 
-    traffic = add("traffic", ["traffic", "--links", str(links)], reads=["links"], writes=["links"])
+    traffic = add(
+        "traffic",
+        ["traffic", "--links", str(links), *for_mode],
+        reads=["links"],
+        writes=["links"],
+    )
     if traffic is not None:
         steps[-1].external = [Path(traffic.volumes)]
 
-    # A network already in one piece needs no connectors, and connect then
-    # writes no file: matrix and assign are given them only if they exist when they run.
+    # Connect always writes its layer -- empty when the network is in one
+    # piece -- and matrix and assign route with it whenever it is there.
     add(
         "connect",
-        ["connect", "--links", str(links), "--out", str(connectors)],
+        ["connect", "--links", str(links), *for_mode],
         reads=["links"],
         writes=["connectors"],
-        fresh=["connectors"],
     )
     routed = add(
         "matrix",
         ["matrix", "--links", str(links)],
         reads=["links", "connectors"],
         writes=["travel_times"],
-        optional={"connectors": "--connectors"},
     )
     if routed is not None:
         steps[-1].external = [
@@ -213,7 +246,6 @@ def build_plan(
         "assign",
         ["assign", "--links", str(links)],
         reads=["links", "connectors"],
-        optional={"connectors": "--connectors"},
     )
     if assigned is not None:
         steps[-1].external = [
@@ -251,12 +283,6 @@ def _save_state(path: Path, state: dict[str, Any]) -> None:
 
 def _stamp(path: Path) -> dict[str, Any] | None:
     return file_stamp(path) if Path(path).exists() else None
-
-
-def _remove(path: Path) -> None:
-    """Delete a pipeline output and the SQLite side files a GeoPackage may leave."""
-    for target in (path, *(path.with_name(path.name + s) for s in ("-wal", "-shm", "-journal"))):
-        target.unlink(missing_ok=True)
 
 
 def _what_changed(before: dict[str, Any] | None, now: dict[str, Any]) -> str:
@@ -308,14 +334,14 @@ def run_pipeline(
 
     # A file changed since its last writer left it was edited by hand: adopt
     # the edit as that writer's version, so whoever reads it after re-runs.
-    for file, path in plan.files.items():
+    for file, tracked in plan.files.items():
         recorded = files_state.get(file, {})
         last = [w for w in writers(file) if w in recorded]
-        if not last or not path.exists():
+        current = tracked.stamp()
+        if not last or current is None:
             continue
-        current = file_stamp(path)
         if current != recorded[last[-1]]:
-            report(f"  {file}: {path.name} changed since {last[-1]} wrote it; "
+            report(f"  {file}: {tracked} changed since {last[-1]} wrote it; "
                    "steps reading it after that will run")
             recorded[last[-1]] = current
 
@@ -332,7 +358,7 @@ def run_pipeline(
                 read_versions[file] = recorded.get(before[-1])
             else:
                 # Nothing in this pipeline writes it before this step: an input.
-                read_versions[file] = _stamp(plan.files[file])
+                read_versions[file] = plan.files[file].stamp()
         signature = _signature(step, read_versions, version)
         previous = state["steps"].get(step.name, {})
 
@@ -346,17 +372,16 @@ def run_pipeline(
                 if file in rewritten:
                     reason = f"{file} rewritten by {rewritten[file]}"
                     break
-            missing = [p for p in step.outputs if not Path(p).exists()]
-            # A file the step recorded producing is missing; one it recorded
-            # not producing (no connectors needed) is as it left it.
+            missing = [Path(p).name for p in step.outputs if not Path(p).exists()]
+            # A file the step recorded producing is missing.
             missing += [
-                plan.files[f]
+                str(plan.files[f])
                 for f in step.writes
                 if not plan.files[f].exists()
                 and files_state.get(f, {}).get(step.name) is not None
             ]
             if reason is None and missing:
-                reason = f"{Path(missing[0]).name} missing"
+                reason = f"{missing[0]} missing"
             if reason is None and previous.get("signature") != signature:
                 reason = _what_changed(previous.get("settings"), settings_of(step.args))
 
@@ -364,8 +389,9 @@ def run_pipeline(
             # As a run would leave it: the files as they are now are this
             # step's output, and what it read is what the step before recorded.
             for file in step.writes:
-                if plan.files[file].exists():
-                    files_state.setdefault(file, {})[step.name] = file_stamp(plan.files[file])
+                stamp = plan.files[file].stamp()
+                if stamp is not None:
+                    files_state.setdefault(file, {})[step.name] = stamp
             state["steps"][step.name] = {"signature": signature, "settings": settings_of(step.args)}
             report(f"  {step.name}: marked done")
             continue
@@ -379,19 +405,14 @@ def run_pipeline(
             continue
 
         report(f"  {step.name}: running ({reason})")
-        for file in step.fresh:
-            _remove(plan.files[file])
         argv = list(step.argv)
-        for file, flag in step.optional.items():
-            if plan.files[file].exists():
-                argv += [flag, str(plan.files[file])]
         inputs_before = [_stamp(p) for p in step.external]
         code = run(argv)
         if code != 0:
             report(f"  {step.name}: failed (exit code {code}); stopping")
             return code
         for file in step.writes:
-            files_state.setdefault(file, {})[step.name] = _stamp(plan.files[file])
+            files_state.setdefault(file, {})[step.name] = plan.files[file].stamp()
             rewritten[file] = step.name
         # Signed with what it read before it ran, so an edit saved meanwhile
         # still shows up next time -- unless the step wrote one of its own

@@ -18,7 +18,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-from valma_bike_and_walk.links import LINKS_LAYER, traffic_light_waits
+from valma_bike_and_walk.links import LINKS_LAYER, links_layer, traffic_light_waits
 from valma_bike_and_walk.links import read_links as read_links_gpkg
 from valma_bike_and_walk.network import RoutableNetwork
 from valma_bike_and_walk.vector_io import write_vector
@@ -115,11 +115,11 @@ def write_edges_gpkg(
     """
     Write the network's edges, with their link geometry, to a GeoPackage.
 
-    ``links`` is either the layer itself or a path to the GeoPackage
-    ``valma extract`` wrote.
+    ``links`` is either the layer itself or a path to the network GeoPackage
+    ``valma extract`` wrote, whose layer for the network's mode is read.
     """
     if isinstance(links, (str, Path)):
-        links = read_links_gpkg(Path(links))
+        links = read_links_gpkg(Path(links), links_layer(network.mode))
     gdf = edges_to_geodataframe(
         network, links, extra_columns=extra_columns, edge_mask=edge_mask
     )

@@ -30,21 +30,31 @@ ROWS = [
 @pytest.fixture
 def links_path(tmp_path):
     links = links_module.annotate(links_module.normalise(links_frame(ROWS), "bike"), "bike")
-    path = tmp_path / "bike_links.gpkg"
-    links_module.write_links(links, path)
+    path = tmp_path / "network.gpkg"
+    links_module.write_links(links, path, "bike")
     return path
 
 
 def test_preparing_twice_reads_the_cache(links_path, tmp_path):
-    first = prepare_links(links_path, tmp_path / "cache")
+    first = prepare_links(links_path, "bike", tmp_path / "cache")
     assert list((tmp_path / "cache").glob("*.parquet"))
-    second = prepare_links(links_path, tmp_path / "cache")
+    second = prepare_links(links_path, "bike", tmp_path / "cache")
     assert first.crs.to_epsg() == 3857
     assert list(second["link_id"]) == [10, 11]
 
 
+def test_the_other_modes_layer_does_not_invalidate_the_prepared_links(
+    links_path, tmp_path
+):
+    prepare_links(links_path, "bike", tmp_path / "cache")
+    walk = links_module.read_links(links_path, "bike")
+    links_module.write_links(walk, links_path, "walk")
+    prepare_links(links_path, "bike", tmp_path / "cache")
+    assert len(list((tmp_path / "cache").glob("*.parquet"))) == 1
+
+
 def test_runs_join_on_link_id_and_on_end_nodes_alike(links_path, tmp_path):
-    links = prepare_links(links_path, tmp_path / "cache")
+    links = prepare_links(links_path, "bike", tmp_path / "cache")
     with_ids = tmp_path / "new" / "link_volumes_bike.npz"
     with_ids.parent.mkdir()
     np.savez(with_ids, u=np.array([1, 3, 2]), v=np.array([2, 2, 1]),
@@ -61,7 +71,7 @@ def test_runs_join_on_link_id_and_on_end_nodes_alike(links_path, tmp_path):
 
 
 def test_a_tile_carries_each_visible_links_row_index(links_path, tmp_path):
-    data = ViewerData(prepare_links(links_path, tmp_path / "cache"), "bike")
+    data = ViewerData(prepare_links(links_path, "bike", tmp_path / "cache"), "bike")
     x, y = lonlat_to_tile(24.002, 60.0, 15)
     tile = render_tile(data.tree, data.geometry, data.min_zoom, 15, x, y)
     decoded = mapbox_vector_tile.decode(tile)
@@ -72,7 +82,7 @@ def test_a_tile_carries_each_visible_links_row_index(links_path, tmp_path):
 
 
 def test_the_api_serves_meta_values_tiles_and_the_inspector(links_path, tmp_path):
-    links = prepare_links(links_path, tmp_path / "cache")
+    links = prepare_links(links_path, "bike", tmp_path / "cache")
     run_path = tmp_path / "run" / "link_volumes_bike.npz"
     run_path.parent.mkdir()
     np.savez(run_path, u=np.array([1]), v=np.array([2]), link_id=np.array([10]),
@@ -129,7 +139,7 @@ def municipality_data(links_path, tmp_path):
     zones_path = tmp_path / "zones.gpkg"
     zones.to_file(zones_path)
 
-    links = prepare_links(links_path, tmp_path / "cache")
+    links = prepare_links(links_path, "bike", tmp_path / "cache")
     run_path = tmp_path / "run" / "link_volumes_bike.npz"
     run_path.parent.mkdir()
     np.savez(
@@ -320,7 +330,7 @@ def test_the_trip_length_api_needs_the_runs_file(municipality_data, tmp_path):
 
 
 def test_a_run_without_travel_times_says_so(links_path, tmp_path):
-    links = prepare_links(links_path, tmp_path / "cache")
+    links = prepare_links(links_path, "bike", tmp_path / "cache")
     run_path = tmp_path / "old" / "link_volumes_bike.npz"
     run_path.parent.mkdir()
     np.savez(run_path, u=np.array([1]), v=np.array([2]), link_id=np.array([10]),
@@ -394,7 +404,7 @@ def test_counter_flows_are_cached_by_name(tmp_path):
 
 
 def test_counter_flows_say_why_they_are_off(links_path, tmp_path):
-    links = prepare_links(links_path, tmp_path / "cache")
+    links = prepare_links(links_path, "bike", tmp_path / "cache")
     client = TestClient(create_app(ViewerData(links, "bike"), tmp_path / "tiles"))
     assert client.get("/api/meta").json()["select"] is False
     response = client.post("/api/counter-flow/0")
@@ -411,8 +421,8 @@ from valma_bike_and_walk.viewer.route import Router  # noqa: E402
 
 @pytest.fixture
 def router_data(links_path, tmp_path):
-    links = prepare_links(links_path, tmp_path / "cache")
-    network = network_from_links(links_module.read_links(links_path), "bike")
+    links = prepare_links(links_path, "bike", tmp_path / "cache")
+    network = network_from_links(links_module.read_links(links_path, "bike"), "bike")
     data = ViewerData(links, "bike")
     data.router = Router(network, links)
     return data
@@ -468,10 +478,12 @@ TWO_WAYS = [
 def two_ways(tmp_path):
     raw = links_module.annotate(links_module.normalise(links_frame(TWO_WAYS), "bike"), "bike")
     path = tmp_path / "two_links.gpkg"
-    links_module.write_links(raw, path)
-    links = prepare_links(path, tmp_path / "cache")
+    links_module.write_links(raw, path, "bike")
+    links = prepare_links(path, "bike", tmp_path / "cache")
     data = ViewerData(links, "bike")
-    data.router = Router(network_from_links(links_module.read_links(path), "bike"), links)
+    data.router = Router(
+        network_from_links(links_module.read_links(path, "bike"), "bike"), links
+    )
     return data
 
 
@@ -520,15 +532,14 @@ def test_flags_survive_a_merge_with_connectors(tmp_path):
     raw = links_module.annotate(links_module.normalise(links_frame(ROWS), "bike"), "bike")
     raw["traffic_signal_at_start"] = [False, False]
     raw["traffic_signal_at_end"] = [False, True]
-    links_path = tmp_path / "bike_links.gpkg"
-    links_module.write_links(raw, links_path)
+    links_path = tmp_path / "network.gpkg"
+    links_module.write_links(raw, links_path, "bike")
     connector = raw.iloc[[0]].copy()
     connector = connector[["link_id", "u", "v", "highway", "geometry"]]
     connector["link_id"] = -1
-    connector_path = tmp_path / "bike_connectors.gpkg"
-    links_module.write_links(connector, connector_path)
+    links_module.write_links(connector, links_path, "bike_connectors")
 
-    links = prepare_links(links_path, tmp_path / "cache", connector_path)
+    links = prepare_links(links_path, "bike", tmp_path / "cache")
     flags = links.set_index("link_id")["traffic_signal_at_end"]
     assert flags.loc[10] is False or flags.loc[10] == False  # noqa: E712
     assert bool(flags.loc[11]) is True

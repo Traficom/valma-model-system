@@ -8,7 +8,9 @@ water to the mainland or dropped from the matrix altogether.
 
 This module writes a second link layer holding one straight connector per
 island, from its nearest node to the nearest node of another part of the
-network. Merged into the graph (``--connectors``), the islands become part of
+network. Kept beside the mode's links in the network GeoPackage (layer
+``<mode>_connectors``) and merged into the graph whenever that layer is there
+(:func:`read_network_links`), the islands become part of
 the largest component and survive. The connectors are given a deliberately
 absurd speed, so a route across one costs hours: trips *within* an island route
 normally, and trips across the water are effectively impossible -- beyond any
@@ -22,8 +24,8 @@ no speed override, so the build gives them the mode's base speed like any
 other untagged link, and they are routed and drawn as the path they stand in
 for. Only the longer ones are *islands*. The ``kind`` column says which.
 
-The layer is an ordinary link layer (same columns, same ``links`` layer name),
-so it opens in QGIS next to the one it was built from, and any connector can be
+The layer is an ordinary link layer (same columns), so it opens in QGIS next to
+the one it was built from, and any connector can be
 deleted or redrawn by hand. Connectors have ``highway = "connector"``, negative
 ``link_id``s so they cannot collide with the extracted links, and their speed in
 ``speed_override_kmh``.
@@ -48,7 +50,14 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from valma_bike_and_walk.config import PROJECTED_CRS
-from valma_bike_and_walk.links import OVERRIDE_COLUMN, resolve_endpoints
+from valma_bike_and_walk.links import (
+    OVERRIDE_COLUMN,
+    connectors_layer,
+    has_layer,
+    links_layer,
+    read_links,
+    resolve_endpoints,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -332,3 +341,22 @@ def merge_connectors(
     return gpd.GeoDataFrame(
         pd.concat([links, connectors], ignore_index=True), crs=links.crs
     )
+
+
+def read_connectors(path, mode: str) -> gpd.GeoDataFrame | None:
+    """``mode``'s connector layer in the network GeoPackage, or None if it has none."""
+    layer = connectors_layer(mode)
+    if not has_layer(path, layer):
+        return None
+    connectors = read_links(path, layer)
+    # `valma connect` leaves an empty layer when the network is in one piece.
+    return connectors if len(connectors) else None
+
+
+def read_network_links(path, mode: str) -> gpd.GeoDataFrame:
+    """``mode``'s links from the network GeoPackage, with its connectors if any."""
+    links = read_links(path, links_layer(mode))
+    connectors = read_connectors(path, mode)
+    if connectors is not None:
+        links = merge_connectors(links, connectors)
+    return links

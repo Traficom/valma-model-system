@@ -1,6 +1,6 @@
 # Base scenario: the settings every other scenario starts from.
 #
-#   valma extract -c scenarios/base.toml           # OSM -> output/base/bike_links.gpkg
+#   valma extract -c scenarios/base.toml           # OSM -> output/base/network.gpkg, layer bike
 #   valma assign  -c scenarios/base.toml           # -> output/base/
 #   valma assign  -c scenarios/base.toml --mode walk
 #   valma view    -c scenarios/base.toml --run output/
@@ -29,11 +29,12 @@ scenario = "base"                   # results go to <output_dir>/<scenario>/
 output_dir = "../../output"
 cache_dir = "../../.cache"
 
-# The network. Written out rather than with {scenario}, so variants extending
-# this file route on the base network unless they name a layer of their own.
-links = "../../output/{scenario}/{mode}_links.gpkg"
-# connectors = "../../output/{scenario}/{mode}_links_connectors.gpkg"   # from `valma connect`
-# network = "../../output/{scenario}/{mode}.npz"                        # a built graph instead of links
+# The network: one GeoPackage, a layer per mode ("bike", "walk"), and each
+# mode's island connectors beside it once `valma connect` has run. Written out
+# rather than with {scenario}, so variants extending this file route on the
+# base network unless they name a network of their own.
+links = "../../output/base/network.gpkg"
+# network = "../../output/{scenario}/network_{mode}.npz"   # a built graph instead of links
 
 # Zones: either point centroids or polygon zones (they exclude each other; a
 # variant giving zones replaces centroids from here).

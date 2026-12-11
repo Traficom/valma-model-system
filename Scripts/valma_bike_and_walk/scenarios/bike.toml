@@ -1,6 +1,6 @@
 # Base scenario: the settings every other scenario starts from.
 #
-#   valma extract -c scenarios/base.toml           # OSM -> output/base/bike_links.gpkg
+#   valma extract -c scenarios/base.toml           # OSM -> output/base/network.gpkg, layer bike
 #   valma assign  -c scenarios/base.toml           # -> output/base/
 #   valma assign  -c scenarios/base.toml --mode walk
 #   valma view    -c scenarios/base.toml --run output/

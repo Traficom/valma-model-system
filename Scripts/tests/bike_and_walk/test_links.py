@@ -31,9 +31,9 @@ CHAIN = [
 
 def test_write_and_read_round_trips_through_a_real_file(tmp_path):
     links = links_module.annotate(_with_lengths(links_frame(CHAIN)), "walk")
-    path = write_links(links, tmp_path / "links.gpkg")
+    path = write_links(links, tmp_path / "network.gpkg", "walk")
 
-    back = read_links(path)
+    back = read_links(path, "walk")
     assert len(back) == 2
     assert set(back.columns) >= {
         "link_id",
@@ -52,10 +52,39 @@ def test_write_and_read_round_trips_through_a_real_file(tmp_path):
 def test_reading_a_layer_without_the_required_columns_says_so(tmp_path):
     frame = links_frame(CHAIN).drop(columns=["u"])
     path = tmp_path / "bad.gpkg"
-    frame.to_file(path, driver="GPKG", layer=LINKS_LAYER)
+    frame.to_file(path, driver="GPKG", layer="walk")
 
     with pytest.raises(ValueError, match="missing required column"):
-        read_links(path)
+        read_links(path, "walk")
+
+
+def test_the_modes_share_one_geopackage_a_layer_each(tmp_path):
+    walk = links_module.annotate(_with_lengths(links_frame(CHAIN)), "walk")
+    bike = links_module.annotate(_with_lengths(links_frame(CHAIN)), "bike")
+    path = tmp_path / "network.gpkg"
+    write_links(walk, path, links_module.links_layer("walk"))
+    write_links(bike, path, links_module.links_layer("bike"))
+
+    # Rewriting one layer, as dem and traffic do, leaves the other as it was.
+    write_links(walk.iloc[:1], path, "walk")
+
+    assert set(links_module.layer_names(path)) == {"walk", "bike"}
+    assert len(read_links(path, "walk")) == 1
+    assert len(read_links(path, "bike")) == 2
+    assert links_module.connectors_layer("bike") == "bike_connectors"
+
+
+def test_a_missing_layer_is_named_with_the_ones_there_are(tmp_path):
+    path = write_links(_with_lengths(links_frame(CHAIN)), tmp_path / "n.gpkg", "walk")
+    with pytest.raises(ValueError, match="no layer 'bike' \\(it has walk\\)"):
+        read_links(path, "bike")
+
+
+def test_a_link_layer_from_before_one_file_per_network_says_how_to_move(tmp_path):
+    path = tmp_path / "bike_links.gpkg"
+    write_links(_with_lengths(links_frame(CHAIN)), path, LINKS_LAYER)
+    with pytest.raises(ValueError, match="each mode had a file of its own"):
+        read_links(path, "bike")
 
 
 def _with_lengths(links: gpd.GeoDataFrame) -> gpd.GeoDataFrame:

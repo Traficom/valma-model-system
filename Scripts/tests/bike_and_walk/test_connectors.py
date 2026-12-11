@@ -11,6 +11,7 @@ from valma_bike_and_walk.connectors import (
     CONNECTOR_HIGHWAY,
     island_connectors,
     merge_connectors,
+    read_connectors,
 )
 from valma_bike_and_walk.links import read_links, write_links
 from valma_bike_and_walk.network import network_from_links
@@ -106,11 +107,7 @@ def test_connector_ids_must_not_clash_with_the_link_layer(archipelago):
 
 
 def test_connect_then_route_from_the_command_line(archipelago, tmp_path):
-    links_path = write_links(archipelago, tmp_path / "walk_links.gpkg")
-    assert main(["connect", "--links", str(links_path), "--min-nodes", "3"]) == 0
-
-    connectors_path = tmp_path / "walk_connectors.gpkg"
-    assert len(read_links(connectors_path)) == 2
+    links_path = write_links(archipelago, tmp_path / "network.gpkg", "walk")
 
     centroids = tmp_path / "points.csv"
     centroids.write_text("id,lon,lat\n1,24.0005,60.0\n2,24.0405,60.0\n")
@@ -129,17 +126,34 @@ def test_connect_then_route_from_the_command_line(archipelago, tmp_path):
     without = np.load(tmp_path / "out" / "travel_times_walk.npz")
     assert list(without["ids"]) == [1]
 
-    assert main(["matrix", *common, "--connectors", str(connectors_path)]) == 0
+    assert main(["connect", "--links", str(links_path), "--min-nodes", "3"]) == 0
+    assert len(read_links(links_path, "walk_connectors")) == 2
+
+    # Routed with them from now on: the cached plain graph is not reused.
+    assert main(["matrix", *common]) == 0
     with_islands = np.load(tmp_path / "out" / "travel_times_walk.npz")
     assert list(with_islands["ids"]) == [1, 2]
-    # Kept apart in its own cache file, not mistaken for the plain graph.
-    assert list((tmp_path / "cache").glob("walk+walk_connectors_*.npz"))
+
+
+def test_connect_works_on_each_modes_layer_and_clears_stale_connectors(
+    archipelago, tmp_path
+):
+    path = write_links(archipelago, tmp_path / "network.gpkg", "walk")
+    write_links(archipelago, path, "bike")
+    assert main(["connect", "--links", str(path), "--min-nodes", "3"]) == 0
+    assert len(read_links(path, "walk_connectors")) == 2
+    assert len(read_links(path, "bike_connectors")) == 2
+
+    # Joined by hand since: nothing left to connect, and no stale connectors.
+    write_links(archipelago.query("u < 10"), path, "bike")
+    assert main(["connect", "--links", str(path), "--mode", "bike"]) == 0
+    assert read_connectors(path, "bike") is None
+    assert len(read_links(path, "walk_connectors")) == 2
 
 
 def test_assign_leaves_connectors_off_the_volume_map(archipelago, tmp_path):
-    links_path = write_links(archipelago, tmp_path / "walk_links.gpkg")
+    links_path = write_links(archipelago, tmp_path / "network.gpkg", "walk")
     assert main(["connect", "--links", str(links_path), "--min-nodes", "3"]) == 0
-    connectors_path = tmp_path / "walk_connectors.gpkg"
 
     centroids = tmp_path / "points.csv"
     centroids.write_text("id,lon,lat\n1,24.0005,60.0\n2,24.0405,60.0\n")
@@ -152,7 +166,6 @@ def test_assign_leaves_connectors_off_the_volume_map(archipelago, tmp_path):
                 "assign",
                 "--mode", "walk",
                 "--links", str(links_path),
-                "--connectors", str(connectors_path),
                 "--centroids", str(centroids),
                 "--id-column", "id",
                 "--demand", str(demand),
@@ -206,7 +219,7 @@ def test_gaps_are_drawn_on_the_volume_map(tmp_path):
     links = links_frame(
         chain(1, 24.000, first_link_id=0) + chain(41, 24.0034, first_link_id=40)
     )
-    links_path = write_links(links, tmp_path / "walk_links.gpkg")
+    links_path = write_links(links, tmp_path / "network.gpkg", "walk")
     assert main(["connect", "--links", str(links_path), "--min-nodes", "3"]) == 0
 
     centroids = tmp_path / "points.csv"
@@ -219,7 +232,6 @@ def test_gaps_are_drawn_on_the_volume_map(tmp_path):
                 "assign",
                 "--mode", "walk",
                 "--links", str(links_path),
-                "--connectors", str(tmp_path / "walk_connectors.gpkg"),
                 "--centroids", str(centroids),
                 "--id-column", "id",
                 "--demand", str(demand),

@@ -11,7 +11,7 @@ import shapely
 
 from valma_bike_and_walk.cli import main
 from valma_bike_and_walk.config import PROJECTED_CRS
-from valma_bike_and_walk.links import LINKS_LAYER, write_links
+from valma_bike_and_walk.links import write_links
 from valma_bike_and_walk.traffic import (
     OFFSET_COLUMN,
     OVERRIDE_COLUMN,
@@ -458,7 +458,8 @@ def test_the_traffic_command_writes_the_volumes_back_into_the_link_layer(tmp_pat
             {"highway": "cycleway", "coords": [(0, 4), (200, 4)]},
         ]
     ).to_crs("EPSG:4326")
-    links_path = write_links(links, tmp_path / "bike_links.gpkg")
+    links_path = write_links(links, tmp_path / "network.gpkg", "bike")
+    write_links(links, links_path, "walk")
 
     volumes_path = tmp_path / "model.gpkg"
     volume_layer([{"volume": 12000, "coords": [(0, 2), (200, 2)]}]).to_file(
@@ -481,10 +482,12 @@ def test_the_traffic_command_writes_the_volumes_back_into_the_link_layer(tmp_pat
         == 0
     )
 
-    back = gpd.read_file(links_path, layer=LINKS_LAYER)
-    by_id = back.set_index("link_id")[VOLUME_COLUMN]
-    assert by_id.loc[0] == 12000 / SOURCE_VOLUME_TO_HOUR
-    assert np.isnan(by_id.loc[1])
+    # Without --mode, every mode's layer gets the cars on its roads.
+    for mode in ("bike", "walk"):
+        back = gpd.read_file(links_path, layer=mode)
+        by_id = back.set_index("link_id")[VOLUME_COLUMN]
+        assert by_id.loc[0] == 12000 / SOURCE_VOLUME_TO_HOUR
+        assert np.isnan(by_id.loc[1])
     assert missed_path.exists()
 
 
@@ -629,7 +632,7 @@ def _traffic_argv(links_path, volumes_path, results_path, *extra):
 
 def test_the_traffic_command_builds_missing_volumes_from_assignment_results(tmp_path):
     links = link_layer([{"highway": "primary", "coords": [(0, 0), (200, 0)]}])
-    links_path = write_links(links.to_crs("EPSG:4326"), tmp_path / "bike_links.gpkg")
+    links_path = write_links(links.to_crs("EPSG:4326"), tmp_path / "network.gpkg", "bike")
     results = assignment_results(
         tmp_path / "results.gpkg",
         [
@@ -642,13 +645,13 @@ def test_the_traffic_command_builds_missing_volumes_from_assignment_results(tmp_
     assert main(_traffic_argv(links_path, volumes_path, results)) == 0
 
     assert volumes_path.exists()
-    back = gpd.read_file(links_path, layer=LINKS_LAYER)
+    back = gpd.read_file(links_path, layer="bike")
     assert back[VOLUME_COLUMN].iloc[0] == pytest.approx(2 * 1000 / SOURCE_VOLUME_TO_HOUR)
 
 
 def test_an_existing_volume_layer_is_kept_unless_rebuilt(tmp_path):
     links = link_layer([{"highway": "primary", "coords": [(0, 0), (200, 0)]}])
-    links_path = write_links(links.to_crs("EPSG:4326"), tmp_path / "bike_links.gpkg")
+    links_path = write_links(links.to_crs("EPSG:4326"), tmp_path / "network.gpkg", "bike")
     results = assignment_results(
         tmp_path / "results.gpkg",
         [{"i": 1, "j": 2, "volume": 694, "coords": [(0, 2), (200, 2)]}],
@@ -659,16 +662,16 @@ def test_an_existing_volume_layer_is_kept_unless_rebuilt(tmp_path):
     )
 
     assert main(_traffic_argv(links_path, volumes_path, results)) == 0
-    kept = gpd.read_file(links_path, layer=LINKS_LAYER)[VOLUME_COLUMN].iloc[0]
+    kept = gpd.read_file(links_path, layer="bike")[VOLUME_COLUMN].iloc[0]
     assert kept == pytest.approx(1400 / SOURCE_VOLUME_TO_HOUR)
 
     assert main(_traffic_argv(links_path, volumes_path, results, "--rebuild-volumes")) == 0
-    rebuilt = gpd.read_file(links_path, layer=LINKS_LAYER)[VOLUME_COLUMN].iloc[0]
+    rebuilt = gpd.read_file(links_path, layer="bike")[VOLUME_COLUMN].iloc[0]
     assert rebuilt == pytest.approx(700 / SOURCE_VOLUME_TO_HOUR)
 
 
 def test_missing_volumes_without_assignment_results_is_an_error(tmp_path):
     links = link_layer([{"highway": "primary", "coords": [(0, 0), (200, 0)]}])
-    links_path = write_links(links.to_crs("EPSG:4326"), tmp_path / "bike_links.gpkg")
+    links_path = write_links(links.to_crs("EPSG:4326"), tmp_path / "network.gpkg", "bike")
     with pytest.raises(SystemExit, match="assignment-results"):
         main(["traffic", "--links", str(links_path), "--volumes", str(tmp_path / "none.gpkg")])

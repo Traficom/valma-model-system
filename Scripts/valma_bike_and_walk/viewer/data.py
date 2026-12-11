@@ -8,6 +8,8 @@ row, so the browser fetches it once and recolours without touching geometry.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import re
 from dataclasses import dataclass, field
@@ -19,7 +21,12 @@ import pandas as pd
 import shapely
 
 from valma_bike_and_walk import links as links_module
-from valma_bike_and_walk.connectors import island_link_ids, merge_connectors
+from valma_bike_and_walk.cache import layer_stamp
+from valma_bike_and_walk.connectors import (
+    island_link_ids,
+    merge_connectors,
+    read_connectors,
+)
 from valma_bike_and_walk.osm import CONSTRUCTION_COLUMN
 from valma_bike_and_walk.speeds import (
     CYCLE_LANE_FACTOR,
@@ -57,29 +64,41 @@ def cache_key(path: Path) -> str:
     return f"{Path(path).stem}-{stat.st_size}-{stat.st_mtime_ns}"
 
 
-def prepare_links(
-    links_path: Path, cache_dir: Path, connectors_path: Path | None = None
-) -> gpd.GeoDataFrame:
+def layer_key(path: Path, layer: str) -> str:
+    """The same for one layer of a GeoPackage, unchanged by edits to its others."""
+    stamp = json.dumps(layer_stamp(path, layer), sort_keys=True)
+    digest = hashlib.blake2b(stamp.encode("utf-8"), digest_size=8).hexdigest()
+    return f"{Path(path).stem}-{layer}-{digest}"
+
+
+def network_key(links_path: Path, mode: str) -> str:
+    """A name for what ``mode``'s layers of a network GeoPackage hold right now."""
+    key = layer_key(links_path, links_module.links_layer(mode))
+    connectors = links_module.connectors_layer(mode)
+    if links_module.has_layer(links_path, connectors):
+        key += "+" + layer_key(links_path, connectors)
+    return key
+
+
+def prepare_links(links_path: Path, mode: str, cache_dir: Path) -> gpd.GeoDataFrame:
     """
-    The link layer in Web Mercator, read from the GeoParquet cache when the
-    GeoPackage has not changed since it was written.
+    ``mode``'s link layer in Web Mercator, read from the GeoParquet cache when
+    the layer has not changed since it was written.
 
     Gap connectors stand in for real paths and are kept; island crossings carry
     no real traffic and are left off, as on the ``assign --gpkg`` map.
     """
     cache_dir.mkdir(parents=True, exist_ok=True)
-    key = f"v{PREPARED_VERSION}-" + cache_key(links_path)
-    if connectors_path is not None:
-        key += "+" + cache_key(connectors_path)
+    key = f"v{PREPARED_VERSION}-" + network_key(links_path, mode)
     cached = cache_dir / f"{key}.parquet"
     if cached.exists():
         logger.info("Loading prepared links from %s", cached)
         return _plain_strings(gpd.read_parquet(cached))
 
-    logger.info("Preparing %s for the viewer (once per version of the file)", links_path)
-    links = links_module.read_links(links_path)
-    if connectors_path is not None:
-        connectors = links_module.read_links(connectors_path)
+    logger.info("Preparing %s %s for the viewer (once per version)", links_path, mode)
+    links = links_module.read_links(links_path, links_module.links_layer(mode))
+    connectors = read_connectors(links_path, mode)
+    if connectors is not None:
         crossings = island_link_ids(connectors)
         links = merge_connectors(links, connectors)
         links = links[~links["link_id"].isin(crossings)]

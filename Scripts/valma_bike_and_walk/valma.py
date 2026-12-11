@@ -14,11 +14,13 @@ VALMA makes two calls, and everything else stays on this side:
   just written. It writes one volumes GeoPackage per mode, a column per
   period, and returns where they went and the person-km each period loaded.
 
-Settings come from a directory holding ``walk.toml`` and ``bike.toml`` (and
-whatever they ``extends``), exactly as ``valma -c`` reads them. VALMA passes
-what it owns -- its zone data file, the submodel column naming its zones, and
-where results go -- as command-line overrides, so the two zone systems cannot
-drift apart however the settings files are written.
+The network is one GeoPackage holding a layer per mode, ``walk`` and ``bike``
+(and ``walk_connectors`` / ``bike_connectors`` once `valma connect` has run on
+it), as `valma extract` writes it; :func:`check_network` says what is wrong
+with one before VALMA spends hours on EMME. The commands' other options come
+from VALMA's parameters, per mode and command (``Setup.options``). VALMA passes
+what it owns -- the network, its zone data file, the submodel column naming its
+zones, and where results go -- so the two zone systems cannot drift apart.
 """
 
 from __future__ import annotations
@@ -26,18 +28,23 @@ from __future__ import annotations
 import functools
 import logging
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import openmatrix as omx
 
 from valma_bike_and_walk.cli import _parse, execute
+from valma_bike_and_walk.links import layer_names, links_layer
 from valma_bike_and_walk.overlay import overlay, read_model_km, read_model_minutes
 
 logger = logging.getLogger(__name__)
 
 MODES = ("walk", "bike")
+
+#: Where routable graphs are cached between runs: ``Scripts/.cache``.
+DEFAULT_CACHE_DIR = Path(__file__).resolve().parents[1] / ".cache"
 
 # VALMA's matrix types, and how each is read from a `valma matrix --distance` run.
 _QUANTITIES = {"time": read_model_minutes, "dist": read_model_km}
@@ -47,41 +54,78 @@ _QUANTITIES = {"time": read_model_minutes, "dist": read_model_km}
 class Setup:
     """What VALMA tells this package about a run."""
 
-    config_dir: Path
-    """Holds ``walk.toml`` and ``bike.toml``."""
+    network_file: Path
+    """VALMA's ``--bike-and-walk-network``: a GeoPackage with a layer per mode."""
     zone_data_file: Path
     """VALMA's ``--zone-data-file``: zone polygons, one row per data zone."""
     submodel: str
     """VALMA's ``--submodel``: the column naming each row's assignment zone."""
     output_dir: Path
     """Where this package's results go, e.g. ``<results>/<scenario>/bike_and_walk``."""
+    options: Mapping[str, Mapping[str, Mapping[str, Any]]] = field(
+        default_factory=dict, hash=False
+    )
+    """``options[mode][command][option]``: the commands' other options, named
+    as on the command line without the dashes (``max_minutes``). A missing
+    mode, command or option takes the command's default."""
+    cache_dir: Path = DEFAULT_CACHE_DIR
+    """Where the graph built from each layer is kept for the next run."""
     workers: int | None = None
-    """Routing threads; ``None`` leaves it to the settings files."""
-
-    def settings(self, mode: str) -> list[Path]:
-        path = Path(self.config_dir) / f"{mode}.toml"
-        if not path.is_file():
-            raise FileNotFoundError(
-                f"No settings for {mode}: expected {path} "
-                f"(the bike-and-walk config directory needs walk.toml and bike.toml)"
-            )
-        return [path]
+    """Routing threads; ``None`` leaves it to the commands' default."""
 
     def overrides(self, mode: str, output_dir: Path | None = None) -> list[str]:
+        """What VALMA owns, for a command routing ``mode`` over its zones."""
         argv = [
+            "--links", str(self.network_file),
             "--mode", mode,
             "--zones", str(self.zone_data_file),
             "--id-column", self.submodel,
             "--output-dir", str(output_dir or self.output_dir),
+            "--cache-dir", str(self.cache_dir),
         ]  # fmt: skip
         if self.workers is not None:
             argv += ["--workers", str(self.workers)]
         return argv
 
+    def flags(self, mode: str, command: str) -> list[str]:
+        """
+        ``options[mode][command]`` as command-line flags.
 
-def _run(command: str, argv: list[str], files: list[Path]):
-    """A command run as ``valma <command> -c <files> <argv>`` would, returning its arguments."""
-    parsed = _parse([command, *argv], files)
+        Put before :meth:`overrides`: the last of a repeated flag wins, so what
+        VALMA owns stays VALMA's whatever the options say.
+        """
+        argv: list[str] = []
+        for key, value in self.options.get(mode, {}).get(command, {}).items():
+            flag = "--" + key.replace("_", "-")
+            if value is True:
+                argv.append(flag)
+            elif value is False or value is None:
+                continue
+            elif isinstance(value, (list, tuple)):
+                argv += [flag, *(str(v) for v in value)]
+            else:
+                argv += [flag, str(value)]
+        return argv
+
+
+def check_network(setup: Setup, modes: Iterable[str] = MODES) -> None:
+    """Fail now, naming what is missing, if the network cannot be routed later."""
+    path = Path(setup.network_file)
+    if not path.is_file():
+        raise FileNotFoundError(f"No bike-and-walk network GeoPackage at {path}.")
+    layers = layer_names(path)
+    missing = [links_layer(mode) for mode in modes if links_layer(mode) not in layers]
+    if missing:
+        raise ValueError(
+            f"{path} has no {' or '.join(repr(m) for m in missing)} layer (it has "
+            f"{', '.join(layers) or 'none'}). The bike-and-walk network needs a "
+            f"layer per mode, named after it, as `valma extract` writes them."
+        )
+
+
+def _run(command: str, argv: list[str]):
+    """A command run as ``valma <command> <argv>`` would, returning its arguments."""
+    parsed = _parse([command, *argv], [])
     code = execute(parsed)
     if code != 0:
         raise RuntimeError(
@@ -91,13 +135,14 @@ def _run(command: str, argv: list[str], files: list[Path]):
 
 
 def _cutoffs(setup: Setup, mode: str) -> dict[str, float | None]:
-    """The ``[overlay]`` cutoffs from the settings files, per VALMA matrix type."""
+    """The overlay options' cutoffs, per VALMA matrix type."""
     # Parsed as the overlay command would see them; the baseline is VALMA's
     # matrices in memory and the result goes back to it, so the files named
     # here are never opened.
     args = _parse(
         [
             "overlay",
+            *setup.flags(mode, "overlay"),
             "--mode",
             mode,
             "--baseline",
@@ -107,7 +152,7 @@ def _cutoffs(setup: Setup, mode: str) -> dict[str, float | None]:
             "--out",
             "-",
         ],
-        setup.settings(mode),
+        [],
     ).args
     return {"time": args.max_minutes, "dist": args.max_km}
 
@@ -121,7 +166,9 @@ def _routed(setup: Setup, mode: str) -> Path:
     with EMME, every period with the mock assignment -- and the routing is
     the same each time; only the baseline it is laid over differs.
     """
-    args = _run("matrix", [*setup.overrides(mode), "--distance"], setup.settings(mode))
+    args = _run(
+        "matrix", [*setup.flags(mode, "matrix"), *setup.overrides(mode), "--distance"]
+    )
     return args.output_dir / f"travel_times_{mode}.npz"
 
 
@@ -147,7 +194,7 @@ def skims(
 
     Distances are measured along the route the time chose, so the two describe
     one journey. Cells keep the baseline where we have no finite value, or one
-    beyond the ``[overlay]`` section's ``max_minutes`` / ``max_km``.
+    beyond the overlay options' ``max_minutes`` / ``max_km``.
     """
     zone_numbers = np.asarray(zone_numbers)
     square = (zone_numbers.size, zone_numbers.size)
@@ -224,11 +271,14 @@ def assign(
     from valma_bike_and_walk.cli import (
         _analysis_points,
         _assign_demand,
-        _link_layer,
         _network_and_links,
         _record,
     )
-    from valma_bike_and_walk.connectors import island_link_ids
+    from valma_bike_and_walk.connectors import (
+        island_link_ids,
+        merge_connectors,
+        read_connectors,
+    )
     from valma_bike_and_walk.gpkg import write_edges_gpkg
     from valma_bike_and_walk.links import read_links
     from valma_bike_and_walk.zones import Zones
@@ -244,12 +294,13 @@ def assign(
             continue
 
         argv = [
+            *setup.flags(mode, "assign"),
             *setup.overrides(mode),
             "--demand", str(demand[labels[0]]),
             "--demand-matrix", mode,
             "--gpkg",
         ]  # fmt: skip
-        parsed = _parse(["assign", *argv], setup.settings(mode))
+        parsed = _parse(["assign", *argv], [])
         args = parsed.args
         network, links_path = _network_and_links(args)
         points = _analysis_points(args, network)
@@ -293,12 +344,12 @@ def assign(
 
         # Island crossings stand in for nothing anyone travels on, so they are
         # left off the map as `valma assign --gpkg` leaves them.
-        layer = read_links(args.links) if args.links else links_path
+        layer = read_links(links_path, links_layer(mode))
         edge_mask = np.ones(network.n_edges, dtype=bool)
-        if args.connectors is not None:
-            layer = _link_layer(args)
-            crossings = island_link_ids(read_links(args.connectors))
-            edge_mask &= ~np.isin(network.link_id, crossings)
+        connectors = read_connectors(links_path, mode)
+        if connectors is not None:
+            layer = merge_connectors(layer, connectors)
+            edge_mask &= ~np.isin(network.link_id, island_link_ids(connectors))
         if not all_links:
             edge_mask &= np.logical_or.reduce([v > 0 for v in volumes.values()])
         gpkg = args.output_dir / f"{mode}_volumes.gpkg"

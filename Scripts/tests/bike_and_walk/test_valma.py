@@ -1,5 +1,7 @@
 """The in-process interface VALMA calls: skims over its zones, then assignment."""
 
+import dataclasses
+
 import geopandas as gpd
 import numpy as np
 import pytest
@@ -24,23 +26,17 @@ def baseline(value):
 
 @pytest.fixture
 def setup(chain_pbf, tmp_path):  # noqa: F811
-    _, cache, links = extract_chain(chain_pbf, tmp_path)
-    config_dir = tmp_path / "bike_and_walk"
-    config_dir.mkdir()
-    # Settings files for a real run name their own zones; VALMA's must win.
-    lines = [
-        f'links = "{links.as_posix()}"',
-        f'cache_dir = "{cache.as_posix()}"',
-        "points_per_zone = 4",
-        'zones = "elsewhere.gpkg"',
-        'id_column = "cell_id"',
-    ]
-    (config_dir / "walk.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # A network GeoPackage with a walk layer, and no bike one.
+    _, cache, network = extract_chain(chain_pbf, tmp_path)
+    # Options naming zones of their own; VALMA's must win.
+    routing = {"points_per_zone": 4, "zones": "elsewhere.gpkg", "id_column": "cell_id"}
     return valma.Setup(
-        config_dir=config_dir,
+        network_file=network,
         zone_data_file=grid_zone_layer(tmp_path / "zonedata.gpkg"),
         submodel="submodel",
         output_dir=tmp_path / "results" / "bike_and_walk",
+        options={"walk": {"matrix": dict(routing), "assign": dict(routing)}},
+        cache_dir=cache,
         workers=1,
     )
 
@@ -67,9 +63,9 @@ def test_skims_lay_routed_cells_over_valmas_matrices(setup):
     assert (time[:2, :2][~np.eye(2, dtype=bool)] == 999.0).all()
 
 
-def test_skims_use_the_overlay_cutoffs_from_the_settings(setup):
-    with open(setup.config_dir / "walk.toml", "a", encoding="utf-8") as f:
-        f.write("\n[overlay]\nmax_km = 0.000001\n")
+def test_skims_use_the_overlay_cutoffs_from_the_options(setup):
+    options = {"walk": {**setup.options["walk"], "overlay": {"max_km": 0.000001}}}
+    setup = dataclasses.replace(setup, options=options)
 
     result = valma.skims(
         setup,
@@ -82,13 +78,30 @@ def test_skims_use_the_overlay_cutoffs_from_the_settings(setup):
 
 
 def test_skims_only_route_the_modes_valma_asks_for(setup):
-    # No bike.toml: asking only for walk must not need one.
+    # No bike layer: asking only for walk must not need one.
     assert set(valma.skims(setup, ZONES, {"dist": {"walk": baseline(1.0)}})) == {"dist"}
 
 
-def test_a_missing_settings_file_is_named(setup):
-    with pytest.raises(FileNotFoundError, match="bike.toml"):
-        valma.skims(setup, ZONES, {"dist": {"bike": baseline(1.0)}})
+def test_a_network_without_a_modes_layer_is_refused_up_front(setup):
+    valma.check_network(setup, modes=["walk"])
+    with pytest.raises(ValueError, match="no 'bike' layer \\(it has walk\\)"):
+        valma.check_network(setup)
+
+
+def test_a_missing_network_file_is_named(setup, tmp_path):
+    missing = dataclasses.replace(setup, network_file=tmp_path / "nowhere.gpkg")
+    with pytest.raises(FileNotFoundError, match="nowhere.gpkg"):
+        valma.check_network(missing)
+
+
+def test_options_become_flags_before_what_valma_owns(setup):
+    flags = setup.flags("walk", "matrix")
+    assert flags[:2] == ["--points-per-zone", "4"]
+    assert "--zones" in flags
+    assert setup.flags("bike", "matrix") == []
+    assert dataclasses.replace(
+        setup, options={"walk": {"assign": {"gpkg": True, "select_link": [1, 2]}}}
+    ).flags("walk", "assign") == ["--gpkg", "--select-link", "1", "2"]
 
 
 def test_skims_refuse_a_baseline_of_the_wrong_size(setup):
@@ -114,7 +127,7 @@ def test_assign_writes_one_layer_per_mode_with_a_column_per_period(setup, tmp_pa
     vrk = write_demand(tmp_path / "demand_vrk.omx", 2.0 * trips)
 
     # Both modes asked for, as VALMA does; the files hold walk only, so bike is
-    # skipped -- before it could ask for the bike.toml this setup lacks.
+    # skipped -- before it could ask for the bike layer this network lacks.
     result = valma.assign(setup, {"aht": aht, "vrk": vrk})
 
     assert set(result) == {"walk"}

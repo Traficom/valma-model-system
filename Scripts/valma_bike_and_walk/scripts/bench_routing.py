@@ -12,7 +12,7 @@ Runs the same scenarios through three implementations on one network:
 Every scenario's results are compared between implementations, so a speed-up
 that changed the answer would show up in the same table.
 
-    python valma_bike_and_walk/scripts/bench_routing.py --links output/bike_links.gpkg --mode bike \\
+    python valma_bike_and_walk/scripts/bench_routing.py --links output/network.gpkg --mode bike \\
         --zones data/zones.gpkg --population-column population --workers 14
 
 Needs psutil (for memory across worker processes; EMME ships it). The script

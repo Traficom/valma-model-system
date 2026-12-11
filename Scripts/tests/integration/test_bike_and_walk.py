@@ -25,7 +25,10 @@ from tests.integration.test_arguments import (
     MUNICIPALITY_CALIBRATION_FILE
 )
 
+from parameters.bike_and_walk import bike_and_walk as bike_and_walk_param
 from valma_bike_and_walk import valma as bike_and_walk
+
+NETWORK = TEST_DATA_PATH / "bike_and_walk" / "network.gpkg"
 
 
 class Config():
@@ -60,11 +63,14 @@ class BikeAndWalkTest(unittest.TestCase):
         log.initialize(Config())
         if ass_model is None:
             ass_model = mock_assignment_model()
-        model = ModelSystem(
-            ZONEDATA_PATH, COSTDATA_PATH, BASE_MATRICES_PATH, RESULTS_PATH,
-            ass_model, "uusimaa", MODE_DEST_CALIBRATION_FILE,
-            MUNICIPALITY_CALIBRATION_FILE,
-            bike_and_walk_config=TEST_DATA_PATH / "bike_and_walk")
+        # The network is never read here: the package is stubbed.
+        with mock.patch.object(bike_and_walk, "check_network") as check:
+            model = ModelSystem(
+                ZONEDATA_PATH, COSTDATA_PATH, BASE_MATRICES_PATH, RESULTS_PATH,
+                ass_model, "uusimaa", MODE_DEST_CALIBRATION_FILE,
+                MUNICIPALITY_CALIBRATION_FILE,
+                bike_and_walk_network=NETWORK)
+        check.assert_called_once_with(model._bike_and_walk)
         return model, ass_model
 
     def test_walk_and_bike_los_come_from_valma_bike_and_walk(self):
@@ -74,6 +80,8 @@ class BikeAndWalkTest(unittest.TestCase):
             impedance = model.assign_base_demand()
 
             setup = skims.call_args.args[0]
+            self.assertEqual(setup.network_file, NETWORK)
+            self.assertEqual(setup.options, bike_and_walk_param)
             self.assertEqual(setup.zone_data_file, ZONEDATA_PATH)
             self.assertEqual(setup.submodel, "uusimaa")
             self.assertEqual(setup.output_dir, RESULTS_PATH / "bike_and_walk")
@@ -179,3 +187,24 @@ class BikeAndWalkTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BikeAndWalkParameterTest(unittest.TestCase):
+
+    def test_parameters_are_options_the_commands_take(self):
+        """A misspelt key in parameters/bike_and_walk.py fails here, not mid-run."""
+        from valma_bike_and_walk.cli import _parse
+        from pathlib import Path
+        setup = bike_and_walk.Setup(
+            network_file=Path("network.gpkg"), zone_data_file=Path("zones.gpkg"),
+            submodel="uusimaa", output_dir=Path("out"),
+            options=bike_and_walk_param)
+        for mode in bike_and_walk.MODES:
+            self.assertIn(mode, bike_and_walk_param)
+            args = _parse(["matrix", *setup.flags(mode, "matrix"),
+                           *setup.overrides(mode)], []).args
+            self.assertEqual(args.max_minutes, 90.0)
+            self.assertEqual(args.zones, Path("zones.gpkg"))
+            _parse(["assign", *setup.flags(mode, "assign"),
+                    *setup.overrides(mode), "--demand", "demand.omx"], [])
+            bike_and_walk._cutoffs(setup, mode)

@@ -67,8 +67,16 @@ from valma_bike_and_walk.vector_io import read_vector, write_vector
 
 logger = logging.getLogger(__name__)
 
-#: Layer name inside the GeoPackage.
+#: Layer name of the GeoPackages results are drawn on (``<mode>_volumes.gpkg``).
+#: A *network* GeoPackage names its layers after the modes instead: see
+#: :func:`links_layer` and :func:`connectors_layer`.
 LINKS_LAYER = "links"
+
+#: The network GeoPackage `valma extract` writes into by default.
+NETWORK_FILE = "network.gpkg"
+
+#: README section on moving from the old one-file-per-mode link layers.
+_ONE_FILE_HELP = "the 'One GeoPackage, a layer per mode' section of the README"
 
 #: How close a hand-drawn link end has to be to an existing one to join it.
 #: Generous enough to forgive a shaky mouse, tight enough not to weld together
@@ -202,20 +210,70 @@ _CAR_LANE_CROSSING_HIGHWAYS = frozenset(
 # --------------------------------------------------------------------------
 
 
-def write_links(links: gpd.GeoDataFrame, path: Path, layer: str = LINKS_LAYER) -> Path:
-    """Write the link layer, replacing any layer of the same name."""
+#
+# One network GeoPackage holds every mode: layer ``walk`` and layer ``bike``,
+# each with its island connectors beside it in ``walk_connectors`` and
+# ``bike_connectors`` once `valma connect` has run. Writing one layer replaces
+# that layer only, so `valma dem` on bike leaves walk as it was.
+
+
+def links_layer(mode: str) -> str:
+    """The layer holding ``mode``'s links in a network GeoPackage: the mode's name."""
+    validate_mode(mode)
+    return mode
+
+
+def connectors_layer(mode: str) -> str:
+    """The layer holding ``mode``'s island connectors, beside its links."""
+    return f"{links_layer(mode)}_connectors"
+
+
+def layer_names(path: Path | str) -> list[str]:
+    """The layers in a vector file, or none if there is no file."""
+    import pyogrio
+
+    path = Path(path)
+    if not path.exists():
+        return []
+    return [str(name) for name in pyogrio.list_layers(path)[:, 0]]
+
+
+def has_layer(path: Path | str, layer: str) -> bool:
+    return layer in layer_names(path)
+
+
+def write_links(links: gpd.GeoDataFrame, path: Path, layer: str) -> Path:
+    """Write a link layer, replacing any layer of the same name and no other."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     write_vector(links, path, driver="GPKG", layer=layer)
     logger.info(
-        "Wrote %d links to %s (%.1f MB)", len(links), path, path.stat().st_size / 1e6
+        "Wrote %d links to %s, layer %r (%.1f MB)",
+        len(links),
+        path,
+        layer,
+        path.stat().st_size / 1e6,
     )
     return path
 
 
-def read_links(path: Path, layer: str = LINKS_LAYER) -> gpd.GeoDataFrame:
+def read_links(path: Path, layer: str) -> gpd.GeoDataFrame:
     """Read a link layer back, tolerating whatever QGIS did to it."""
     path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(f"No link GeoPackage at {path}.")
+    layers = layer_names(path)
+    if layer not in layers:
+        hint = ""
+        if layers == [LINKS_LAYER]:
+            hint = (
+                f" It holds one layer called {LINKS_LAYER!r}, as link layers did "
+                f"when each mode had a file of its own; see {_ONE_FILE_HELP}."
+            )
+        raise ValueError(
+            f"{path} has no layer {layer!r} (it has {', '.join(layers) or 'none'}). "
+            f"A network GeoPackage holds a layer per mode, named after it.{hint}"
+        )
     links = read_vector(path, layer=layer)
     missing = [
         c for c in REQUIRED_COLUMNS if c not in links.columns and c != "geometry"
@@ -227,7 +285,7 @@ def read_links(path: Path, layer: str = LINKS_LAYER) -> gpd.GeoDataFrame:
         )
     if links.crs is None:
         raise ValueError(f"{path} (layer {layer!r}) has no CRS.")
-    logger.info("Read %d links from %s", len(links), path)
+    logger.info("Read %d links from %s, layer %r", len(links), path, layer)
     return links
 
 

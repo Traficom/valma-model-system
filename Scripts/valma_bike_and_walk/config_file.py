@@ -6,7 +6,7 @@ for ``--max-minutes``::
 
     # scenarios/base.toml
     mode = "bike"
-    links = "../output/{mode}_links.gpkg"
+    links = "../output/network.gpkg"
     centroids = "../data/centroids.csv"
     id_column = "zone_id"
 
@@ -374,9 +374,9 @@ def settle(
     Finish what parsing alone cannot: exclusive options and placeholders.
 
     ``{mode}`` and ``{scenario}`` come from the command's own options where it
-    has them. A command without one -- ``traffic`` takes no ``--mode`` -- still
-    reads it from ``config``, so a shared ``links = "{mode}_links.gpkg"`` means
-    the same layer to every command the file serves.
+    has them. A command without one still reads it from ``config``, so a
+    shared ``output_dir = "../output/{mode}"`` means the same folder to every
+    command the file serves.
     """
     # --zones on the command line displaces centroids from a file.
     for group in subparsers(parser)[command]._mutually_exclusive_groups:

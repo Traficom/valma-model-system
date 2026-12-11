@@ -1,23 +1,28 @@
 """Command line interface.
 
-The pipeline is two stages, and the GeoPackage between them is the point:
+The pipeline is two stages, and the GeoPackage between them is the point. It
+holds the whole network, a layer per mode:
 
   valma extract --pbf finland.osm.pbf --mode bike --bbox 24.5 60.1 25.1 60.4
-     -> output/bike_links.gpkg          <- open in QGIS, edit, save
+  valma extract --pbf finland.osm.pbf --mode walk --bbox 24.5 60.1 25.1 60.4
+     -> output/network.gpkg, layers bike and walk  <- open in QGIS, edit, save
 
-  valma dem     --links output/bike_links.gpkg
-     -> the same file, + z_u/z_v/ascent_m/descent_m  (optional; needs a key)
+  valma dem     --links output/network.gpkg
+     -> the same layers, + z_u/z_v/ascent_m/descent_m  (optional; needs a key)
 
-  valma traffic --links output/bike_links.gpkg --volumes model_links.gpkg
-     -> the same file, + car_volume on the roads that carry cars   (optional)
+  valma traffic --links output/network.gpkg --volumes model_links.gpkg
+     -> the same layers, + car_volume on the roads that carry cars  (optional)
 
-  valma connect --links output/bike_links.gpkg
-     -> output/bike_connectors.gpkg: islands joined to the rest (optional;
-        pass it on with --connectors, or islands are dropped from the graph)
+  valma connect --links output/network.gpkg --mode bike
+     -> layer bike_connectors: islands joined to the rest (optional; without
+        it, islands are dropped from the graph)
 
-  valma matrix  --links output/bike_links.gpkg --mode bike --centroids points.csv
-  valma assign  --links output/bike_links.gpkg --mode bike --centroids points.csv \\
+  valma matrix  --links output/network.gpkg --mode bike --centroids points.csv
+  valma assign  --links output/network.gpkg --mode bike --centroids points.csv \\
                 --demand od.csv --gpkg
+
+`dem` and `traffic` work on every mode's layer unless given `--mode`. A mode's
+connectors are routed with it whenever its connector layer is there.
 
 `matrix --distance` measures how far each routed journey is as well as how
 long it takes, along the same route, and writes it as `metres` in the .npz and
@@ -30,16 +35,16 @@ and spreads each zone's trip ends over several weighted points inside it, which
 is what stops volumes piling onto one centroid node, gets short trips right and
 lets intrazonal demand load onto the network at all:
 
-  valma matrix  --links output/bike_links.gpkg --mode bike \\
+  valma matrix  --links output/network.gpkg --mode bike \\
                 --zones taz.gpkg --id-column zone_id --near-minutes 15
 
 `matrix` and `assign` build the routable graph from `--links` themselves and
 cache it under `--cache-dir`, so there is normally no need to know it exists.
-Running `valma build --links output/bike_links.gpkg --mode bike` explicitly
-instead writes it to `--output-dir` as `bike.npz` -- a named, reusable graph
-worth keeping around when many `matrix`/`assign` runs will share it. Either
-way, point later runs at it directly with `--network output/bike.npz` to skip
-re-reading the link layer.
+Running `valma build --links output/network.gpkg --mode bike` explicitly
+instead writes it to `--output-dir` as `network_bike.npz` -- a named, reusable
+graph worth keeping around when many `matrix`/`assign` runs will share it.
+Either way, point later runs at it directly with `--network
+output/network_bike.npz` to skip re-reading the link layer.
 
 `build`, `matrix` and `assign` also take `--pbf` directly and run the earlier
 stages themselves -- handy when there is nothing to edit. Those runs park their
@@ -80,7 +85,7 @@ from valma_bike_and_walk.assignment import (
     trip_length_assignment,
 )
 from valma_bike_and_walk.assignment import summarise as summarise_assignment
-from valma_bike_and_walk.cache import file_stamp, load_key
+from valma_bike_and_walk.cache import layer_stamp, load_key
 from valma_bike_and_walk.centroids import (
     DEFAULT_MAX_SNAP_M,
     Centroids,
@@ -95,6 +100,8 @@ from valma_bike_and_walk.connectors import (
     island_connectors,
     island_link_ids,
     merge_connectors,
+    read_connectors,
+    read_network_links,
 )
 from valma_bike_and_walk.config import (
     DEFAULT_INDEX_STORAGE,
@@ -291,19 +298,12 @@ def _add_source(parser: argparse.ArgumentParser) -> None:
         "--links",
         type=Path,
         help=(
-            "Build from this link GeoPackage (as written by 'valma extract', "
-            "edits and all). The graph is cached under --cache-dir, so there "
-            "is no separate 'valma build' step to run first. Also names the "
-            "layer that --gpkg draws results on."
-        ),
-    )
-    parser.add_argument(
-        "--connectors",
-        type=Path,
-        help=(
-            "Connector link layer to add to --links, as written by 'valma "
-            "connect'. Keeps islands in the graph instead of dropping them "
-            "with the other disconnected parts."
+            "Build from this network GeoPackage (as written by 'valma "
+            "extract', edits and all): its layer named after --mode, with the "
+            "<mode>_connectors layer 'valma connect' adds, if there is one. "
+            "The graph is cached under --cache-dir, so there is no separate "
+            "'valma build' step to run first. Also the layer that --gpkg "
+            "draws results on."
         ),
     )
     parser.add_argument(
@@ -329,15 +329,12 @@ def _network_out(args: argparse.Namespace, settings: Settings) -> Path:
     out = getattr(args, "out", None)
     if out:
         return Path(out)
-    return settings.network_path(args.mode, args.links, args.connectors)
+    return settings.network_path(args.mode, args.links)
 
 
 def _link_layer(args: argparse.Namespace) -> gpd.GeoDataFrame:
-    """``--links``, with ``--connectors`` appended when given."""
-    links = links_module.read_links(args.links)
-    if args.connectors is not None:
-        links = merge_connectors(links, links_module.read_links(args.connectors))
-    return links
+    """``--mode``'s layer of ``--links``, with its connectors when it has some."""
+    return read_network_links(args.links, args.mode)
 
 
 def _warn_if_built_from_another_layer(
@@ -350,7 +347,8 @@ def _warn_if_built_from_another_layer(
     version of the layer can put volumes on rows that have since changed.
     """
     stored = load_key(network.source_key)
-    if stored is None or stored.get("links") == file_stamp(links_path):
+    current = layer_stamp(links_path, links_module.links_layer(network.mode))
+    if stored is None or stored.get("links") == current:
         return
     logger.warning(
         "%s was not built from %s as it is now (edited since?). Results are "
@@ -397,9 +395,7 @@ def _network_and_links(
             # `matrix`/`assign` building it themselves, with no `valma build`
             # in between: a cache, not a deliverable, so callers need not know
             # it exists.
-            path = settings.network_cache_path_for_links(
-                args.mode, args.links, args.connectors
-            )
+            path = settings.network_cache_path_for_links(args.mode, args.links)
         # Reused only while it was built from this very version of the layer;
         # an edit, `valma dem` or `valma traffic` since then rebuilds it.
         network = network_for_links(
@@ -408,7 +404,6 @@ def _network_and_links(
             path,
             force_reload=args.force_reload,
             compress=explicit_build,
-            connectors_path=args.connectors,
         )
         return network, args.links
 
@@ -416,11 +411,6 @@ def _network_and_links(
         raise SystemExit(
             "Give one of --network (a built graph), --links (a link GeoPackage) "
             "or --pbf (to run both stages)."
-        )
-    if args.connectors is not None:
-        raise SystemExit(
-            "--connectors joins a link layer; run 'valma extract' and pass "
-            "--links instead of --pbf."
         )
 
     network = build_network(
@@ -439,7 +429,7 @@ def cmd_extract(args: argparse.Namespace) -> int:
     if args.pbf is None:
         raise SystemExit("valma extract needs --pbf.")
 
-    out = args.out or args.output_dir / f"{args.mode}_links.gpkg"
+    out = args.out or args.output_dir / links_module.NETWORK_FILE
     path, links = build_links(
         settings,
         mode=args.mode,
@@ -448,7 +438,7 @@ def cmd_extract(args: argparse.Namespace) -> int:
         force_reload=args.force_reload,
         links_path=out,
     )
-    print(f"{args.mode}: {len(links):,} links -> {path}")
+    print(f"{args.mode}: {len(links):,} links -> {path}, layer {args.mode!r}")
     print("\nEdit it in QGIS if you like, then route against it directly:")
     print(
         f"  valma matrix --links {path} --mode {args.mode} "
@@ -457,32 +447,55 @@ def cmd_extract(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_connect(args: argparse.Namespace) -> int:
-    links = links_module.read_links(args.links)
-    connectors = island_connectors(
-        links, min_nodes=args.min_nodes, speed_kmh=args.speed_kmh, gap_m=args.gap_m
-    )
-    out = args.out or args.links.with_name(
-        f"{args.links.stem.removesuffix('_links')}_connectors.gpkg"
-    )
-    if connectors.empty:
-        print("The network is already in one piece; no connectors needed.")
-        return 0
-    links_module.write_links(connectors, out)
-    gaps = connectors[KIND_COLUMN] == GAP
-    islands = connectors.loc[~gaps, "length_m"]
-    print(f"{len(connectors):,} connectors -> {out}")
-    print(
-        f"  {int(gaps.sum()):,} gap(s) under {args.gap_m:g} m, at the mode's "
-        "normal speed"
-    )
-    if not islands.empty:
-        print(
-            f"  {len(islands):,} island crossing(s), median {islands.median():,.0f} m, "
-            f"longest {islands.max():,.0f} m, at {args.speed_kmh:g} km/h"
+def _layer_modes(args: argparse.Namespace) -> list[str]:
+    """The modes a command works on in ``--links``: ``--mode``, else every one there."""
+    if args.mode is not None:
+        return [str(args.mode)]
+    modes = [
+        mode
+        for mode in MODES
+        if links_module.has_layer(args.links, links_module.links_layer(mode))
+    ]
+    if not modes:
+        raise SystemExit(
+            f"{args.links} has no {' or '.join(MODES)} layer; "
+            "'valma extract' writes them."
         )
-    print("\nRoute with it by adding it to the link layer:")
-    print(f"  valma matrix --links {args.links} --connectors {out} --mode <mode> ...")
+    return modes
+
+
+def cmd_connect(args: argparse.Namespace) -> int:
+    for mode in _layer_modes(args):
+        links = links_module.read_links(args.links, links_module.links_layer(mode))
+        connectors = island_connectors(
+            links,
+            min_nodes=args.min_nodes,
+            speed_kmh=args.speed_kmh,
+            gap_m=args.gap_m,
+        )
+        layer = links_module.connectors_layer(mode)
+        if connectors.empty:
+            # Written empty all the same, so connectors from an earlier run
+            # cannot outlive the islands they joined.
+            links_module.write_links(links.iloc[:0], args.links, layer)
+            print(f"{mode}: already in one piece; no connectors needed.")
+            continue
+        links_module.write_links(connectors, args.links, layer)
+        gaps = connectors[KIND_COLUMN] == GAP
+        islands = connectors.loc[~gaps, "length_m"]
+        print(f"{mode}: {len(connectors):,} connectors -> {args.links}, layer {layer!r}")
+        print(
+            f"  {int(gaps.sum()):,} gap(s) under {args.gap_m:g} m, at the mode's "
+            "normal speed"
+        )
+        if not islands.empty:
+            print(
+                f"  {len(islands):,} island crossing(s), median "
+                f"{islands.median():,.0f} m, longest {islands.max():,.0f} m, "
+                f"at {args.speed_kmh:g} km/h"
+            )
+    print("\nThey are routed with their mode from now on:")
+    print(f"  valma matrix --links {args.links} --mode <mode> ...")
     return 0
 
 
@@ -567,38 +580,24 @@ def _dem_cache(args: argparse.Namespace, settings: Settings) -> DemCache:
     )
 
 
-def _links_mode(args: argparse.Namespace) -> str:
-    """
-    The mode a link layer was extracted for, to refresh its derived columns.
-
-    ``--mode`` if given, else the ``<mode>_links.gpkg`` name ``valma extract``
-    writes by default, else bike. Only the styling columns depend on it; the
-    graph recomputes speeds and times from the tags on every build anyway.
-    """
-    if args.mode is not None:
-        return str(args.mode)
-    prefix = Path(args.links).stem.split("_", 1)[0]
-    return prefix if prefix in MODES else "bike"
-
-
 def cmd_dem(args: argparse.Namespace) -> int:
     settings = _settings(args)
     cache = _dem_cache(args, settings)
 
     if args.links is not None:
-        logger.info("Reading link layer from %s", args.links)
-        links = links_module.read_links(args.links)
-        links = add_elevation(
-            links, cache, workers=args.dem_workers, remeasure=args.remeasure_all
-        )
-        links = links_module.normalise(links, _links_mode(args))
         out = args.out or args.links
-        logger.info("Writing link layer to %s", out)
-        links_module.write_links(links, out)
-        print(f"Elevation written to {out} ({len(links):,} links)")
-        rise, _ = links_module.link_climb(links)
-        print(f"  total ascent: {np.nansum(rise):,.0f} m")
-        print(f"  steepest link: {np.nanmax(rise):,.1f} m of climb")
+        for mode in _layer_modes(args):
+            layer = links_module.links_layer(mode)
+            links = links_module.read_links(args.links, layer)
+            links = add_elevation(
+                links, cache, workers=args.dem_workers, remeasure=args.remeasure_all
+            )
+            links = links_module.normalise(links, mode)
+            links_module.write_links(links, out, layer)
+            print(f"{mode}: elevation written to {out} ({len(links):,} links)")
+            rise, _ = links_module.link_climb(links)
+            print(f"  total ascent: {np.nansum(rise):,.0f} m")
+            print(f"  steepest link: {np.nanmax(rise):,.1f} m of climb")
     else:
         if args.bbox is None and args.area is None:
             raise SystemExit(
@@ -617,8 +616,7 @@ def cmd_dem(args: argparse.Namespace) -> int:
 
 
 def cmd_traffic(args: argparse.Namespace) -> int:
-    logger.info("Reading link layer from %s", args.links)
-    links = links_module.read_links(args.links)
+    modes = _layer_modes(args)
     if args.rebuild_volumes or not args.volumes.exists():
         _build_volumes(args)
         volumes = read_volumes(args.volumes)
@@ -635,25 +633,28 @@ def cmd_traffic(args: argparse.Namespace) -> int:
         adjacent_distance_m=args.adjacent_distance,
     )
 
-    links, match = add_volumes(links, volumes, settings)
-
     out = args.out or args.links
-    logger.info("Writing link layer to %s", out)
-    links_module.write_links(links, out)
-    print(f"Car volumes written to {out} ({len(links):,} links)")
-    print(f"  {summarise_volumes(links, volumes, match)}")
+    for mode in modes:
+        layer = links_module.links_layer(mode)
+        links = links_module.read_links(args.links, layer)
+        links, match = add_volumes(links, volumes, settings)
+        links_module.write_links(links, out, layer)
+        print(f"{mode}: car volumes written to {out} ({len(links):,} links)")
+        print(f"  {summarise_volumes(links, volumes, match)}")
 
-    if args.unmatched_out is not None:
-        missed = unmatched_sources(volumes, match)
-        write_vector(missed, args.unmatched_out, driver="GPKG", layer="unmatched")
-        print(
-            f"  {len(missed):,} unmatched source link(s) -> {args.unmatched_out} "
-            "(mostly roads the bike network drops, such as motorways)"
-        )
+        if args.unmatched_out is not None:
+            missed = unmatched_sources(volumes, match)
+            write_vector(missed, args.unmatched_out, driver="GPKG", layer=f"unmatched_{mode}")
+            print(
+                f"  {len(missed):,} unmatched source link(s) -> {args.unmatched_out} "
+                f"(mostly roads the {mode} network drops, such as motorways)"
+            )
 
-    matched = links[VOLUME_COLUMN].notna()
-    if matched.any():
-        print(f"  busiest matched link: {links.loc[matched, VOLUME_COLUMN].max():,.0f}")
+        matched = links[VOLUME_COLUMN].notna()
+        if matched.any():
+            print(
+                f"  busiest matched link: {links.loc[matched, VOLUME_COLUMN].max():,.0f}"
+            )
     return 0
 
 
@@ -923,16 +924,18 @@ def cmd_assign(args: argparse.Namespace) -> int:
     if args.gpkg:
         assert links_path is not None
         gpkg_path = args.output_dir / f"{args.mode}_volumes.gpkg"
-        layer = links_module.read_links(args.links) if args.links else links_path
+        layer = links_module.read_links(
+            links_path, links_module.links_layer(args.mode)
+        )
         edge_mask = None
-        if args.connectors is not None:
+        connectors = read_connectors(links_path, args.mode)
+        if connectors is not None:
             # Gap connectors stand in for real paths, so they are drawn, from
             # the connector layer's geometry. Island crossings carry no real
             # traffic -- nobody rows across -- so they stay in
             # link_volumes_<mode>.npz but are left off the map.
-            layer = _link_layer(args)
-            crossings = island_link_ids(links_module.read_links(args.connectors))
-            edge_mask = ~np.isin(network.link_id, crossings)
+            layer = merge_connectors(layer, connectors)
+            edge_mask = ~np.isin(network.link_id, island_link_ids(connectors))
         write_edges_gpkg(
             network,
             layer,
@@ -1045,10 +1048,10 @@ def cmd_view(args: argparse.Namespace) -> int:
     try:
         from valma_bike_and_walk.viewer.data import (
             ViewerData,
-            cache_key,
             discover_runs,
             load_counters,
             load_run,
+            network_key,
             prepare_links,
         )
         from valma_bike_and_walk.viewer.server import serve
@@ -1058,9 +1061,10 @@ def cmd_view(args: argparse.Namespace) -> int:
             f"fastapi uvicorn mapbox-vector-tile pyarrow (missing: {error.name})"
         ) from None
 
-    mode = _links_mode(args)
+    modes = _layer_modes(args)
+    mode = "bike" if "bike" in modes else modes[0]
     cache = args.cache_dir / "viewer"
-    links = prepare_links(args.links, cache, args.connectors)
+    links = prepare_links(args.links, mode, cache)
 
     runs = {}
     sources = args.run or [args.output_dir / f"link_volumes_{mode}.npz"]
@@ -1128,9 +1132,7 @@ def cmd_view(args: argparse.Namespace) -> int:
     if args.demand is not None:
         data.flows = _counter_flows(args, mode, links, cache, network)
 
-    tile_key = cache_key(args.links)
-    if args.connectors is not None:
-        tile_key += "+" + cache_key(args.connectors)
+    tile_key = network_key(args.links, mode)
     serve(
         data,
         cache / "tiles" / tile_key,
@@ -1156,8 +1158,6 @@ def _view_assign_argv(args: argparse.Namespace, mode: str) -> list[str]:
         argv += ["--demand-matrix", args.demand_matrix]
     if args.max_minutes:
         argv += ["--max-minutes", str(args.max_minutes)]
-    if args.connectors is not None:
-        argv += ["--connectors", str(args.connectors)]
     if args.chunk_size:
         argv += ["--chunk-size", str(args.chunk_size)]
     return argv
@@ -1180,7 +1180,7 @@ def _counter_flows(
     """
     import hashlib
 
-    from valma_bike_and_walk.viewer.data import cache_key
+    from valma_bike_and_walk.viewer.data import cache_key, network_key
     from valma_bike_and_walk.viewer.select import CounterFlows, SelectSetup
 
     if args.centroids is None:
@@ -1196,7 +1196,8 @@ def _counter_flows(
         " ".join(argv[1:])
         + " | "
         + " ".join(
-            cache_key(Path(p)) for p in (args.links, args.demand, args.centroids)
+            [network_key(args.links, mode)]
+            + [cache_key(Path(p)) for p in (args.demand, args.centroids)]
         )
         + " | impedance "
         + hashlib.sha1(network.travel_time.tobytes()).hexdigest()
@@ -1391,7 +1392,10 @@ def build_parser() -> argparse.ArgumentParser:
     extract.add_argument(
         "--out",
         type=Path,
-        help="Where to write the link layer (default <output-dir>/<mode>_links.gpkg).",
+        help=(
+            "The network GeoPackage to write the --mode layer into (default "
+            f"<output-dir>/{links_module.NETWORK_FILE}). Other layers in it are kept."
+        ),
     )
     extract.set_defaults(func=cmd_extract)
 
@@ -1402,11 +1406,16 @@ def build_parser() -> argparse.ArgumentParser:
             "parts to the rest of the network, so the build keeps them."
         ),
     )
-    connect.add_argument("--links", type=Path, required=True)
     connect.add_argument(
-        "--out",
+        "--links",
         type=Path,
-        help="Where to write them (default: <links stem>_connectors.gpkg beside --links).",
+        required=True,
+        help="Network GeoPackage; each mode's connectors go in beside its links.",
+    )
+    connect.add_argument(
+        "--mode",
+        choices=MODES,
+        help="Connect only this mode's layer (default: every mode's layer there).",
     )
     connect.add_argument(
         "--min-nodes",
@@ -1544,15 +1553,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Fetch elevation tiles into the cache, and attach them to a link layer.",
     )
     # --mode is optional: the ground is the same height whichever way you travel
-    # over it, and one cache serves both modes. It only picks the speeds that
-    # refresh the layer's derived styling columns.
+    # over it, and one cache serves both modes.
     dem.add_argument(
         "--mode",
         choices=MODES,
-        help=(
-            "Mode the --links layer was extracted for (default: read from a "
-            "<mode>_links.gpkg file name, else bike)."
-        ),
+        help="Only this mode's layer of --links (default: every mode's layer there).",
     )
     dem.add_argument("--cache-dir", type=Path, default=Path(".cache"))
     dem.add_argument("--output-dir", type=Path, default=Path("output"))
@@ -1568,15 +1573,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--links",
         type=Path,
         help=(
-            "Link GeoPackage to attach elevation to. Only the tiles these links "
-            "actually touch are fetched. Without it, --bbox/--area just fills "
-            "the tile cache."
+            "Network GeoPackage to attach elevation to. Only the tiles these "
+            "links actually touch are fetched. Without it, --bbox/--area just "
+            "fills the tile cache."
         ),
     )
     dem.add_argument(
         "--out",
         type=Path,
-        help="Where to write the elevated link layer (default: in place).",
+        help="Where to write the elevated layers (default: in place).",
     )
     dem.add_argument(
         "--remeasure-all",
@@ -1596,13 +1601,18 @@ def build_parser() -> argparse.ArgumentParser:
             "layer, matching the two geometries."
         ),
     )
-    # Deliberately no --mode: the cars are on the road whichever way you are
-    # travelling over it, and the same match serves both link layers.
+    # The cars are on the road whichever way you are travelling over it, so
+    # by default every mode's layer gets them.
     traffic.add_argument(
         "--links",
         type=Path,
         required=True,
-        help="Link GeoPackage to attach the volumes to.",
+        help="Network GeoPackage to attach the volumes to.",
+    )
+    traffic.add_argument(
+        "--mode",
+        choices=MODES,
+        help="Only this mode's layer of --links (default: every mode's layer there).",
     )
     traffic.add_argument(
         "--volumes",
@@ -1868,11 +1878,13 @@ def build_parser() -> argparse.ArgumentParser:
         "view",
         help="Open a link layer and its assignment results on a browser map.",
     )
-    view.add_argument("--links", type=Path, required=True, help="Link GeoPackage.")
+    view.add_argument(
+        "--links", type=Path, required=True, help="Network GeoPackage."
+    )
     view.add_argument(
         "--mode",
         choices=MODES,
-        help="Mode of --links (default: from a <mode>_links.gpkg name, else bike).",
+        help="Which mode's layer of --links (default: bike if it has one).",
     )
     view.add_argument(
         "--run",
@@ -1883,11 +1895,6 @@ def build_parser() -> argparse.ArgumentParser:
             "(default: <output-dir>/link_volumes_<mode>.npz). Several runs can "
             "be compared in the browser."
         ),
-    )
-    view.add_argument(
-        "--connectors",
-        type=Path,
-        help="Connector layer the runs were assigned with, so gap connectors are drawn.",
     )
     view.add_argument(
         "--count-lines",
@@ -2012,8 +2019,8 @@ def _take_config_options(argv: list[str]) -> tuple[list[Path], bool, list[str]]:
     ``-c`` files and ``--show-config``, and the command line without them.
 
     Read before the real parse, because the files decide what it requires.
-    Abbreviations are not recognised here, so that ``--con`` cannot be taken
-    for ``--config`` when it was meant as ``--connectors``.
+    Abbreviations are not recognised here, so that a prefix meant for another
+    option cannot be taken for ``--config``.
     """
     early = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     early.add_argument("-c", "--config", action="append", type=Path, default=[])

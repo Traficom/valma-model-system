@@ -58,54 +58,36 @@ class Settings:
             raise ValueError("This step needs a .osm.pbf; none was configured.")
         return self.pbf_path
 
-    def _network_stem(
-        self,
-        mode: str,
-        links_path: Path | str,
-        connectors_path: Path | str | None = None,
-    ) -> str:
+    def _network_stem(self, mode: str, links_path: Path | str) -> str:
+        # Whether the connectors went in is in the graph's key, not its name:
+        # adding or dropping them rebuilds it.
         stem = Path(links_path).stem.removesuffix("_links")
         if mode not in stem:
             stem = f"{stem}_{mode}"
-        if connectors_path is not None:
-            # A graph with connectors is a different graph: it must not be
-            # mistaken for the one built from the link layer alone.
-            stem = f"{stem}+{Path(connectors_path).stem}"
         return stem
 
-    def network_path(
-        self,
-        mode: str,
-        links_path: Path | str,
-        connectors_path: Path | str | None = None,
-    ) -> Path:
+    def network_path(self, mode: str, links_path: Path | str) -> Path:
         """
-        Where `valma build` writes the graph for a link layer: a deliverable.
+        Where `valma build` writes ``mode``'s graph from a network GeoPackage.
 
-        Named after the layer it came from, so `output/walk_links.gpkg` builds
-        `output/walk.npz`. The mode is added when the name does not already
-        carry it, so two modes off one hand-named layer cannot collide.
+        Named after the file and the mode, so `output/network.gpkg` builds
+        `output/network_walk.npz` and `output/network_bike.npz`.
         """
-        stem = self._network_stem(mode, links_path, connectors_path)
+        stem = self._network_stem(mode, links_path)
         return self.output_dir / f"{stem}.npz"
 
-    def network_cache_path_for_links(
-        self,
-        mode: str,
-        links_path: Path | str,
-        connectors_path: Path | str | None = None,
-    ) -> Path:
+    def network_cache_path_for_links(self, mode: str, links_path: Path | str) -> Path:
         """
         Where `matrix`/`assign` park a graph they built themselves from
         `--links`, without an explicit `valma build` in between.
 
         Named like :meth:`network_path`, but under `--cache-dir` -- nobody
         asked for this file by name, so it should not show up next to the
-        results -- and with a short digest of the layer's full path, so that
-        `scenario_a/bike_links.gpkg` and `scenario_b/bike_links.gpkg` get a
-        graph each instead of evicting one another on every run.
+        results -- and with a short digest of the file's full path, so that
+        `scenario_a/network.gpkg` and `scenario_b/network.gpkg` get a graph
+        each instead of evicting one another on every run.
         """
-        stem = self._network_stem(mode, links_path, connectors_path)
+        stem = self._network_stem(mode, links_path)
         return self.cache_dir / f"{stem}_{path_digest(links_path)}.npz"
 
     @property

@@ -63,7 +63,7 @@ def test_stage_one_writes_a_geopackage_qgis_can_open(chain_pbf, tmp_path):
 
     assert path.exists() and path.suffix == ".gpkg"
     layers = gpd.list_layers(path)
-    assert LINKS_LAYER in set(layers["name"])
+    assert "walk" in set(layers["name"])
 
     assert len(links) == 3
     assert links["length_m"].min() > 100
@@ -74,11 +74,11 @@ def test_stage_one_is_cached_and_stage_two_reads_what_is_on_disk(chain_pbf, tmp_
     path, _ = build_links(settings, "walk")
 
     # Edit the layer the way QGIS would, then build.
-    edited = read_links(path)
+    edited = read_links(path, "walk")
     edited.loc[edited["link_id"] == 0, "speed_override_kmh"] = 1.0
-    write_links(edited, path)
+    write_links(edited, path, "walk")
 
-    network = network_from_links(read_links(path), "walk")
+    network = network_from_links(read_links(path, "walk"), "walk")
     slowed = network.travel_time[network.link_id == 0]
     assert slowed.size > 0
     # 111 m at 1 km/h is about 400 s; the untouched links are far quicker.
@@ -171,7 +171,7 @@ def test_a_network_round_trips_through_its_npz(chain_pbf, tmp_path):
 def test_cli_extract_then_build_then_matrix(chain_pbf, tmp_path, capsys):
     out_dir = tmp_path / "out"
     cache = tmp_path / "cache"
-    links_path = out_dir / "walk_links.gpkg"
+    links_path = out_dir / "network.gpkg"
 
     assert (
         main(
@@ -209,7 +209,7 @@ def test_cli_extract_then_build_then_matrix(chain_pbf, tmp_path, capsys):
     )
     # The graph is a deliverable, not a cache: it lands beside the link layer
     # it was built from, named after it.
-    assert (out_dir / "walk.npz").exists()
+    assert (out_dir / "network_walk.npz").exists()
     assert not list(cache.glob("*.npz"))
 
     centroids = tmp_path / "points.csv"
@@ -246,7 +246,7 @@ def test_cli_matrix_omx_round_trips_through_read_demand_omx(chain_pbf, tmp_path)
     pytest.importorskip("openmatrix")
     out_dir = tmp_path / "out"
     cache = tmp_path / "cache"
-    links_path = out_dir / "bike_links.gpkg"
+    links_path = out_dir / "network.gpkg"
     assert (
         main(
             [
@@ -310,7 +310,7 @@ def test_cli_matrix_omx_accepts_an_explicit_path(chain_pbf, tmp_path):
     pytest.importorskip("openmatrix")
     out_dir = tmp_path / "out"
     cache = tmp_path / "cache"
-    links_path = out_dir / "walk_links.gpkg"
+    links_path = out_dir / "network.gpkg"
     assert (
         main(
             [
@@ -369,7 +369,7 @@ def test_cli_matrix_omx_accepts_an_explicit_path(chain_pbf, tmp_path):
 def test_cli_assign_draws_volumes_back_onto_the_link_layer(chain_pbf, tmp_path):
     out_dir = tmp_path / "out"
     cache = tmp_path / "cache"
-    links_path = out_dir / "walk_links.gpkg"
+    links_path = out_dir / "network.gpkg"
     main(
         [
             "extract",
@@ -515,7 +515,7 @@ def extract_chain(chain_pbf, tmp_path):
             str(cache),
         ]
     )
-    return out_dir, cache, out_dir / "walk_links.gpkg"
+    return out_dir, cache, out_dir / "network.gpkg"
 
 
 def test_cli_matrix_from_zone_polygons_has_a_nonzero_diagonal(chain_pbf, tmp_path):
@@ -667,9 +667,9 @@ def test_cli_assign_gpkg_without_a_link_layer_explains_itself(chain_pbf, tmp_pat
 def test_the_graph_is_named_after_its_link_layer(tmp_path):
     settings = Settings(output_dir=tmp_path / "out")
 
-    # `valma extract` names the layer by mode, so the graph needs no repetition.
-    assert settings.network_path("walk", "out/walk_links.gpkg").name == "walk.npz"
-    # A hand-named layer gets the mode, so two modes cannot overwrite each other.
+    # One network GeoPackage holds both modes, so each graph is named after
+    # the file and its mode, and the two cannot overwrite each other.
+    assert settings.network_path("walk", "out/network.gpkg").name == "network_walk.npz"
     assert settings.network_path("walk", "espoo.gpkg").name == "espoo_walk.npz"
     assert settings.network_path("bike", "espoo.gpkg").name == "espoo_bike.npz"
 
@@ -677,11 +677,12 @@ def test_the_graph_is_named_after_its_link_layer(tmp_path):
     # same way, parked under --cache-dir instead of --output-dir, and tagged
     # with the layer's path so same-named layers in two folders do not collide.
     settings = Settings(cache_dir=tmp_path / "cache", output_dir=tmp_path / "out")
-    cached = settings.network_cache_path_for_links("walk", "a/walk_links.gpkg")
+    cached = settings.network_cache_path_for_links("walk", "a/network.gpkg")
     assert cached.parent == tmp_path / "cache"
-    assert cached.name.startswith("walk_") and cached.suffix == ".npz"
-    assert cached == settings.network_cache_path_for_links("walk", "a/walk_links.gpkg")
-    assert cached != settings.network_cache_path_for_links("walk", "b/walk_links.gpkg")
+    assert cached.name.startswith("network_walk_") and cached.suffix == ".npz"
+    assert cached == settings.network_cache_path_for_links("walk", "a/network.gpkg")
+    assert cached != settings.network_cache_path_for_links("walk", "b/network.gpkg")
+    assert cached != settings.network_cache_path_for_links("bike", "a/network.gpkg")
 
 
 def test_cli_matrix_with_links_caches_the_graph_instead_of_writing_it_out(
@@ -689,7 +690,7 @@ def test_cli_matrix_with_links_caches_the_graph_instead_of_writing_it_out(
 ):
     out_dir = tmp_path / "out"
     cache = tmp_path / "cache"
-    links_path = out_dir / "walk_links.gpkg"
+    links_path = out_dir / "network.gpkg"
     main(
         [
             "extract",
@@ -732,13 +733,13 @@ def test_cli_matrix_with_links_caches_the_graph_instead_of_writing_it_out(
 
     # No explicit `valma build` ran, so the graph is a cache, not a named
     # output sitting next to the results.
-    assert len(list(cache.glob("walk_*.npz"))) == 1
-    assert not (out_dir / "walk.npz").exists()
+    assert len(list(cache.glob("network_walk_*.npz"))) == 1
+    assert not (out_dir / "network_walk.npz").exists()
 
 
 def test_cli_build_takes_an_explicit_out_path(chain_pbf, tmp_path, capsys):
     out_dir = tmp_path / "out"
-    links_path = out_dir / "walk_links.gpkg"
+    links_path = out_dir / "network.gpkg"
     build_links(settings_for(chain_pbf, tmp_path), "walk", links_path=links_path)
 
     target = tmp_path / "elsewhere" / "graph.npz"
@@ -759,7 +760,7 @@ def test_cli_build_takes_an_explicit_out_path(chain_pbf, tmp_path, capsys):
         == 0
     )
     assert target.exists()
-    assert not (out_dir / "walk.npz").exists()
+    assert not (out_dir / "network_walk.npz").exists()
 
 
 def test_cli_refuses_a_network_built_for_another_mode(chain_pbf, tmp_path):

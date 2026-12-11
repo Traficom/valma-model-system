@@ -54,8 +54,8 @@ Where it goes in the pipeline
 After ``valma extract`` (and ``valma dem``), before the graph is built::
 
     valma extract --pbf finland.osm.pbf --mode bike --bbox ...
-    valma traffic --links output/bike_links.gpkg --volumes data/link_volumes.gpkg
-    valma matrix  --links output/bike_links.gpkg --mode bike ...
+    valma traffic --links output/network.gpkg --volumes data/link_volumes.gpkg
+    valma matrix  --links output/network.gpkg --mode bike ...
 
 It is a link-layer stage rather than a graph one, for the same reason elevation
 is: the columns then survive a QGIS edit, are re-read on every build, and can be

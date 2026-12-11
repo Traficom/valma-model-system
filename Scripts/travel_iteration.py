@@ -25,6 +25,7 @@ from datatypes.purpose import (
 from datatypes.demand import Demand
 import parameters.assignment as param
 import parameters.zone as zone_param
+from parameters.bike_and_walk import bike_and_walk as bike_and_walk_param
 from utils.validate_assignment import validate_assignment
 
 
@@ -38,14 +39,14 @@ def _import_bike_and_walk():
 
     The package comes with the model system, but what it needs from outside
     EMME (numba, scipy, geopandas, pyogrio; see requirements.txt) is only
-    needed for runs with --bike-and-walk-config. So it is imported here, when
+    needed for runs with --bike-and-walk-network. So it is imported here, when
     such a run starts, and not at module level: runs without it keep working
     where those packages could not be installed.
     """
     try:
         from valma_bike_and_walk import valma
     except ImportError as error:
-        msg = ("--bike-and-walk-config needs the packages listed in "
+        msg = ("--bike-and-walk-network needs the packages listed in "
                + "Scripts/requirements.txt, and they could not be imported "
                + f"({error}). Install them with EMME's pip: "
                + "pip install -r requirements.txt")
@@ -83,10 +84,12 @@ class ModelSystem:
     freight_matrices_path: Path (optional)
         Directory path where freight demand is found.
         If None, freight demand is taken from base matrices.
-    bike_and_walk_config: Path (optional)
-        Directory with walk.toml and bike.toml for valma_bike_and_walk.
-        If given, walk and bike LOS come from it wherever it routes,
-        and walk and bike demand is assigned with it at the end.
+    bike_and_walk_network: Path (optional)
+        GeoPackage with the walk and bike networks as layers "walk" and
+        "bike", for valma_bike_and_walk (settings in
+        parameters/bike_and_walk.py). If given, walk and bike LOS come from
+        it wherever it routes, and walk and bike demand is assigned with it
+        at the end.
     """
 
     def __init__(self,
@@ -100,7 +103,7 @@ class ModelSystem:
                  municipality_calibration_path: Optional[str] = None,
                  long_dist_matrices_path: Optional[Path] = None,
                  freight_matrices_path: Optional[Path] = None,
-                 bike_and_walk_config: Optional[Path] = None):
+                 bike_and_walk_network: Optional[Path] = None):
         self.ass_model = cast(Union[MockAssignmentModel,EmmeAssignmentModel], assignment_model) #type checker hint
         self.zone_numbers: numpy.ndarray = self.ass_model.zone_numbers
 
@@ -154,13 +157,16 @@ class ModelSystem:
         # Imported only when used: see _import_bike_and_walk.
         self._bike_and_walk = None
         self._bike_and_walk_los: Dict[str, Dict[str, Dict[str, numpy.ndarray]]] = {}
-        if bike_and_walk_config is not None:
+        if bike_and_walk_network is not None:
             bike_and_walk = _import_bike_and_walk()
             self._bike_and_walk = bike_and_walk.Setup(
-                config_dir=Path(bike_and_walk_config),
+                network_file=Path(bike_and_walk_network),
                 zone_data_file=Path(zone_data_path),
                 submodel=submodel,
-                output_dir=results_path / "bike_and_walk")
+                output_dir=results_path / "bike_and_walk",
+                options=bike_and_walk_param)
+            # Before any EMME work, not hours into the run.
+            bike_and_walk.check_network(self._bike_and_walk)
 
         parameters_path = Path(__file__).parent / "parameters" / "demand"
         foreign_external_path = self.basematrices.path / "ext_foreign_passenger_vrk.omx"

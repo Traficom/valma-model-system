@@ -18,14 +18,19 @@ The pipeline is deliberately two stages, with an **editable GeoPackage in the
 middle**:
 
 ```
-finland.osm.pbf ──valma extract──▶ walk_links.gpkg ──matrix · assign──▶ results
-                                          ▲
-                                    edit in QGIS
+finland.osm.pbf ──valma extract──▶ network.gpkg ──matrix · assign──▶ results
+                                    (walk, bike)
+                                         ▲
+                                   edit in QGIS
 ```
+
+One GeoPackage holds the whole network, a layer per mode: `walk` and `bike`,
+and `walk_connectors` / `bike_connectors` once islands are joined. It is also
+what the VALMA model system takes, with `--bike-and-walk-network`.
 
 `matrix` and `assign` build the routable graph from the link layer themselves
 and cache it under `--cache-dir` — there is no separate build step to run, and
-nothing named `walk.npz` to know about. `valma build` still exists for when a
+nothing named `network_walk.npz` to know about. `valma build` still exists for when a
 graph is worth keeping as a named file, to route against repeatedly with
 `--network` without re-reading the link layer each time.
 
@@ -125,42 +130,44 @@ tile cache; nothing else here downloads anything at run time.
 ## Use
 
 ```bash
-# Stage 1: PBF -> editable link layer
+# Stage 1: PBF -> editable link layers, one per mode, in one GeoPackage
 valma extract --pbf finland-260805.osm.pbf --mode bike --bbox 24.5 60.1 25.1 60.4
-#   -> output/bike_links.gpkg
+valma extract --pbf finland-260805.osm.pbf --mode walk --bbox 24.5 60.1 25.1 60.4
+#   -> output/network.gpkg, layers bike and walk
 
 #   ... open it in QGIS, fix what needs fixing, save ...
 
 # Optional: attach elevation, fetching only the DEM tiles these links cross
 export MML_API_KEY=...          # free, see "Elevation" below
-valma dem --links output/bike_links.gpkg
-#   -> z_u, z_v, ascent_m, descent_m added in place; tiles kept in .cache/dem/
+valma dem --links output/network.gpkg
+#   -> z_u, z_v, ascent_m, descent_m added to both layers in place (--mode for
+#      one); tiles kept in .cache/dem/
 
 # Optional: carry car traffic volumes over from another network's links
-valma traffic --links output/bike_links.gpkg --volumes data/link_volumes.gpkg
-#   -> car_volume added in place, on the roads that carry cars
+valma traffic --links output/network.gpkg --volumes data/link_volumes.gpkg
+#   -> car_volume added to both layers in place, on the roads that carry cars
 
 # Optional: keep islands in the graph -- see "Islands" below
-valma connect --links output/bike_links.gpkg
-#   -> output/bike_connectors.gpkg; add --connectors it to matrix/assign/build
+valma connect --links output/network.gpkg
+#   -> layers bike_connectors and walk_connectors, routed with their mode from now on
 
-# Route against the link layer directly -- the routable graph is built and
+# Route against the mode's layer directly -- the routable graph is built and
 # cached under .cache/ the first time, and reused until the layer changes
-valma matrix --links output/bike_links.gpkg --mode bike \
+valma matrix --links output/network.gpkg --mode bike \
              --centroids centroids.csv --id-column id \
              --workers 8 --max-minutes 120
 
 # Assign an OD demand matrix, and draw the result back on the links you edited
-valma assign --links output/bike_links.gpkg --mode bike \
+valma assign --links output/network.gpkg --mode bike \
              --centroids centroids.csv --id-column id \
              --demand od.csv --gpkg
 
 # Or give it zone *polygons* instead of centroids, and each zone's trips start
 # and end all over it rather than at one node -- see "Zones as polygons" below
-valma matrix --links output/bike_links.gpkg --mode bike \
+valma matrix --links output/network.gpkg --mode bike \
              --zones taz.gpkg --id-column zone_id --near-minutes 15
 
-valma assign --links output/bike_links.gpkg --mode bike \
+valma assign --links output/network.gpkg --mode bike \
              --zones taz.gpkg --id-column zone_id \
              --demand od.csv --near-minutes 15 --gpkg
 ```
@@ -175,14 +182,16 @@ under `--cache-dir` (default `.cache/`) instead, keyed on its inputs and rebuilt
 when the link layer is newer than it, and that directory is always safe to
 delete. If a graph is worth keeping as a named
 file — routing against it many times over, or sharing it — run
-`valma build --links output/bike_links.gpkg --mode bike` explicitly; that
-writes `output/bike.npz`, which any later command can load directly with
-`--network output/bike.npz`, skipping the link layer entirely.
+`valma build --links output/network.gpkg --mode bike` explicitly; that
+writes `output/network_bike.npz`, which any later command can load directly
+with `--network output/network_bike.npz`, skipping the link layer entirely.
 
 **A cache is reused only while its inputs are unchanged.** Each graph records
-what it was built from — the link layer's path, size and modification time
-(its SQLite `-wal` file included, where QGIS keeps edits it has not yet
-checkpointed), the mode, and a digest of the code that builds it. A link layer
+what it was built from — its mode's layers in the network GeoPackage (each
+layer's own `last_change` and row count in `gpkg_contents`, read through the
+SQLite `-wal` where QGIS keeps edits it has not yet checkpointed, so writing
+the *other* mode's layer changes nothing), the mode, and a digest of the code
+that builds it. A link layer
 cached from a `--pbf` records the PBF, the extent and the extract code. When
 any of that differs, the next run rebuilds and logs why. So saving an edit in
 QGIS, running `valma dem` or `valma traffic` (both write into the layer in
@@ -223,7 +232,7 @@ inside it (defaults: `--mode`, `zone_number`).
 `--distance` measures how far each of those routes actually is:
 
 ```bash
-valma matrix --links output/bike_links.gpkg --mode bike \
+valma matrix --links output/network.gpkg --mode bike \
              --zones taz.gpkg --id-column zone_id --distance
 ```
 
@@ -293,9 +302,45 @@ valma overlay --mode bike --quantity distance \
               --out output/skim_dist_vrk.omx
 ```
 
+### One GeoPackage, a layer per mode
+
+The whole network is one GeoPackage, `output/network.gpkg` by default. Each
+mode's links are a layer named after the mode, `walk` and `bike`, and each
+mode's island connectors (see [Islands](#islands)) a layer beside it,
+`walk_connectors` and `bike_connectors`:
+
+- `extract` writes its `--mode`'s layer into the file and keeps the others;
+  an existing layer is the user's and is only replaced with `--force-reload`.
+- `dem`, `traffic` and `connect` work on every mode's layer in the file, or
+  only `--mode`'s.
+- `build`, `matrix`, `assign` and `view` read `--mode`'s layer, with its
+  connectors when its connector layer is there.
+- Writing one layer replaces that layer only. Caches and `valma pipeline`
+  follow each layer by itself, so the walk pipeline writing its layers does not
+  make the bike graph stale or rerun bike's steps.
+
+Link layers from before were a file per mode, `<mode>_links.gpkg` with one
+layer called `links`, and `<mode>_connectors.gpkg` beside it. Copy them into
+one file, elevation and car volumes included, from `Scripts`:
+
+```python
+from pathlib import Path
+from valma_bike_and_walk.links import LINKS_LAYER, read_links, write_links
+
+network = Path("output/network.gpkg")
+for mode in ("walk", "bike"):
+    old = Path(f"output/{mode}_links.gpkg")
+    if old.exists():
+        write_links(read_links(old, LINKS_LAYER), network, mode)
+    connectors = Path(f"output/{mode}_connectors.gpkg")
+    if connectors.exists():
+        write_links(read_links(connectors, LINKS_LAYER), network, f"{mode}_connectors")
+```
+
 ### Editing the link layer
 
-`output/<mode>_links.gpkg` has one layer, `links`, with one row per link:
+`output/network.gpkg` has a layer per mode, `walk` and `bike`, with one row
+per link:
 
 | column | meaning |
 |---|---|
@@ -332,19 +377,23 @@ whatever CRS the file is in.
 The build keeps only the largest connected part of the network, which drops
 stray fragments but also every island's roads — and with them the zones on
 those islands, or it snaps them across the water to the mainland. `valma
-connect` writes a separate link layer with one straight connector per island,
-from its nearest node to the nearest node of another part of the network:
+connect` writes a connector layer beside each mode's links, with one straight
+connector per island, from its nearest node to the nearest node of another part
+of the network:
 
 ```bash
-valma connect --links output/bike_links.gpkg
-#   -> output/bike_connectors.gpkg
-valma matrix --links output/bike_links.gpkg --connectors output/bike_connectors.gpkg              --mode bike --centroids centroids.csv --id-column id
+valma connect --links output/network.gpkg              # every mode; --mode for one
+#   -> layers bike_connectors and walk_connectors in output/network.gpkg
+valma matrix --links output/network.gpkg --mode bike --centroids centroids.csv --id-column id
 ```
 
-`--connectors` works the same on `build` and `assign`. `assign --gpkg` leaves
-the island crossings off the map; their volumes (normally none) are still in
-`link_volumes_<mode>.npz`. The graph built with it is cached apart
-from the plain one, as `.cache/bike+bike_connectors.npz`.
+From then on `build`, `matrix`, `assign` and `view` route a mode with its
+connectors whenever its `<mode>_connectors` layer is there; delete the layer
+to route without them. A network already in one piece gets an empty layer, so
+connectors from an earlier run cannot outlive the islands they joined.
+`assign --gpkg` leaves the island crossings off the map; their volumes
+(normally none) are still in `link_volumes_<mode>.npz`. Adding, editing or
+removing connectors rebuilds the cached graph.
 
 - Connectors run at `--speed-kmh` (default 0.1 km/h, so 100 m costs an hour).
   They are there to keep islands routable *within* themselves, not to make the
@@ -474,19 +523,24 @@ cached, so later runs start straight away.
 [`valma_bike_and_walk.valma`](valma.py) is the whole
 interface the VALMA model system calls, in process (see
 [docs/emme-deployment.md](docs/emme-deployment.md) for installing into EMME's
-Python). VALMA turns it on with `--bike-and-walk-config DIR` (or
-`BIKE_AND_WALK_CONFIG` in its `dev-config.json`); without it, VALMA runs as it
-always has and never imports this package. What VALMA does with it:
+Python). VALMA turns it on with `--bike-and-walk-network network.gpkg` (or
+`BIKE_AND_WALK_NETWORK` in its `dev-config.json`): the network GeoPackage this
+package prepares, with layers `walk` and `bike` (and their `_connectors`, if
+any). Without it, VALMA runs as it always has and never imports this package.
+What VALMA does with it:
 
 ```python
 from valma_bike_and_walk import valma as bw
+from parameters.bike_and_walk import bike_and_walk as options
 
 setup = bw.Setup(
-    config_dir=args.bike_and_walk_config,   # walk.toml, bike.toml
-    zone_data_file=args.zone_data_file,     # VALMA's zone data ...
-    submodel=args.submodel,                 # ... and the column naming its zones
+    network_file=args.bike_and_walk_network,  # layers walk and bike
+    zone_data_file=args.zone_data_file,       # VALMA's zone data ...
+    submodel=args.submodel,                   # ... and the column naming its zones
     output_dir=results / "bike_and_walk",
+    options=options,                          # options[mode][command][option]
 )
+bw.check_network(setup)   # at start-up: both layers there, or say what is missing
 
 # Once, after EMME's pt walk and bike skims: ours wherever we routed,
 # EMME's everywhere else, in VALMA's zone order, minutes and km.
@@ -506,10 +560,14 @@ always has every edge. VALMA reports the daily km in
 `bike_and_walk_kilometers.txt`, and leaves EMME's own walk and bike link volumes
 out of its results.
 
-The settings files hold everything about the network and routing; VALMA's
-zone data and submodel always override the zones they name, so the two zone
-systems cannot disagree. Each mode's `[overlay]` `max_minutes` and `max_km`
-decide how far our values replace EMME's. Set them to cover the model's own
+The network GeoPackage holds everything about the network; the rest of the
+commands' options are VALMA's parameters, in `Scripts/parameters/bike_and_walk.py`
+-- per mode, then per command (`matrix`, `assign`, `overlay`), named as the
+command-line options without their dashes. The settings files in `scenarios/`
+are for preparing the network and running this package on its own; a model
+run does not read them. VALMA's network, zone data and submodel always win over
+the options, so the two zone systems cannot disagree. Each mode's `overlay`
+options `max_minutes` and `max_km` decide how far our values replace EMME's. Set them to cover the model's own
 distance bounds (walk 10 km and bike 20 km of beeline, plus detours), or longer
 trips will mix the two sources. Intrazonal distances are ours too: VALMA keeps
 a positive skim diagonal and uses its zone data only where EMME left 0.
@@ -526,8 +584,7 @@ first, and several `-c` stack in the order given. The command line always wins.
 ```toml
 # scenarios/base.toml
 mode = "bike"
-links = "../output/{mode}_links.gpkg"
-connectors = "../output/{mode}_connectors.gpkg"
+links = "../output/network.gpkg"
 centroids = "../data/centroids.csv"
 id_column = "zone_id"
 max_minutes = 60
@@ -622,11 +679,11 @@ weighted **access points** inside it. Trips are routed point to point, and the
 result is aggregated back to zone level with those weights.
 
 ```bash
-valma matrix --links output/bike_links.gpkg --mode bike \
+valma matrix --links output/network.gpkg --mode bike \
              --zones taz.gpkg --id-column zone_id \
              --points-per-zone 8 --near-minutes 15
 
-valma assign --links output/bike_links.gpkg --mode bike \
+valma assign --links output/network.gpkg --mode bike \
              --zones taz.gpkg --id-column zone_id \
              --demand od.csv --gpkg
 ```
@@ -841,8 +898,8 @@ osmium tags-filter finland-latest.osm.pbf w/highway -o finland-highways.osm.pbf
 valma extract --pbf finland-highways.osm.pbf --mode walk
 
 # 3. Build, route and assign against what you have on disk
-valma build  --links output/walk_links.gpkg --mode walk
-valma matrix --network output/walk.npz --mode walk \
+valma build  --links output/network.gpkg --mode walk
+valma matrix --network output/network_walk.npz --mode walk \
              --centroids centroids.csv --id-column id \
              --workers 14 --max-minutes 60
 ```
@@ -1057,9 +1114,9 @@ Tiles cached whole, by `--bbox` or before strips existed, are used as they are.
 ```bash
 export MML_API_KEY=...                       # or pass --api-key
 
-valma dem --links output/bike_links.gpkg     # attach elevation, fetch as needed
+valma dem --links output/network.gpkg     # attach elevation, fetch as needed
 valma dem --bbox 24.5 60.1 25.1 60.4         # just pre-fill the cache
-valma dem --links output/bike_links.gpkg --dem-resolution 10
+valma dem --links output/network.gpkg --dem-resolution 10
 ```
 
 An API key is free from
@@ -1147,8 +1204,8 @@ network, digitised separately, agreeing with OSM to within a few metres.
 `valma traffic` is the map-matching step that carries the volume across.
 
 ```bash
-valma traffic --links output/bike_links.gpkg --volumes data/link_volumes.gpkg
-valma traffic --links output/bike_links.gpkg --volumes model.gpkg \
+valma traffic --links output/network.gpkg --volumes data/link_volumes.gpkg
+valma traffic --links output/network.gpkg --volumes model.gpkg \
               --volume-column aadt --unmatched-out output/no_match.gpkg
 ```
 
@@ -1166,7 +1223,7 @@ itself as a change, so `rebuild_volumes = true` rebuilds only when traffic runs
 for some other reason.
 
 ```bash
-valma traffic -c valma_bike_and_walk/scenarios/bike.toml --links output/bike/bike_links.gpkg --rebuild-volumes
+valma traffic -c valma_bike_and_walk/scenarios/bike.toml --links output/base/network.gpkg --rebuild-volumes
 ```
 
 Run it after `extract` and before anything routes: it is a link-layer stage, for
@@ -1248,10 +1305,10 @@ Valma demand files carry both modes, so the only change on `assign` is
 
 ```bash
 valma extract --pbf finland-highways.osm.pbf --mode walk
-valma dem     --links output/walk_links.gpkg              # optional
-valma matrix  --links output/walk_links.gpkg --mode walk \
+valma dem     --links output/network.gpkg              # optional
+valma matrix  --links output/network.gpkg --mode walk \
               --centroids centroids.csv --id-column id --max-minutes 60
-valma assign  --links output/walk_links.gpkg --mode walk \
+valma assign  --links output/network.gpkg --mode walk \
               --centroids centroids.csv --id-column id \
               --demand demand_vrk.omx --demand-matrix walk \
               --min-demand 0.1 --max-minutes 45 --gpkg
@@ -1323,9 +1380,9 @@ Where it differs from cycling, and why:
   the climb is charged in whichever direction climbs, even though every way is
   two-way.
 
-`valma traffic` is not needed for walking. `valma dem` works out the mode from
-a `<mode>_links.gpkg` file name (or give it `--mode`); that only affects the
-layer's `speed_kmh` column shown in QGIS, not the routing.
+`valma traffic` is not needed for walking; give it `--mode bike` to leave the
+walk layer as it is. `valma dem` refreshes each layer's `speed_kmh` column,
+shown in QGIS, for that layer's mode; the routing recomputes speeds anyway.
 
 Walking demand is dominated by short trips — in `demand_vrk.omx` a third of
 all walk trips are intrazonal. With `--centroids` those are dropped (there is
@@ -1339,7 +1396,7 @@ load them onto local streets — see [Zones as polygons](#zones-as-polygons).
 
 ```bash
 pip install -e ".[viewer]"
-valma view --links output/bike_links.gpkg --connectors output/bike_connectors.gpkg \
+valma view --links output/network.gpkg \
            --run output/link_volumes_bike.npz output/select_viikki
 ```
 
@@ -1376,7 +1433,7 @@ valma view --links output/bike_links.gpkg --connectors output/bike_connectors.gp
   select-link analysis, with its largest origin and destination zones:
 
   ```bash
-  valma view --links output/bike_links.gpkg --connectors output/bike_connectors.gpkg \
+  valma view --links output/network.gpkg \
              --run output/link_volumes_bike.npz \
              --demand demand_vrk.omx --demand-matrix bike --centroids centroids.csv \
              --id-column id --min-demand 0.01 --max-minutes 90 --workers 8

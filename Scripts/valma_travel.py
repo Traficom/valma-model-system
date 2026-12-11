@@ -105,7 +105,7 @@ def main(args):
                   args.mode_dest_calibration_file, args.municipality_calibration_file,
                   long_dist_matrices_path, freight_matrices_path)
     model = ModelSystem(
-        *model_args, bike_and_walk_config=args.bike_and_walk_config)
+        *model_args, bike_and_walk_network=args.bike_and_walk_network)
     log_extra["status"]["results"] = model.mode_share
 
     # Run traffic assignment simulation for N iterations,
@@ -306,11 +306,11 @@ if __name__ == "__main__":
         type=str,
         help="Path to folder containing forecast zonedata"),
     parser.add_argument(
-        "--bike-and-walk-config",
+        "--bike-and-walk-network",
         type=str,
-        help=("Folder with walk.toml and bike.toml for valma_bike_and_walk. "
-              + "If given, walk and bike LOS and link volumes come from it "
-              + "instead of EMME.")),
+        help=("GeoPackage with the walk and bike networks as layers 'walk' "
+              + "and 'bike', for valma_bike_and_walk. If given, walk and bike "
+              + "LOS and link volumes come from it instead of EMME.")),
     parser.add_argument(
         "--cost-data-file",
         type=str,

@@ -49,6 +49,7 @@ from valma_bike_and_walk.cache import (
     code_digest,
     dump_key,
     file_stamp,
+    layer_stamp,
     load_key,
     make_key,
     read_sidecar,
@@ -62,7 +63,11 @@ from valma_bike_and_walk.config import (
     Settings,
     validate_mode,
 )
-from valma_bike_and_walk.connectors import CONNECTOR_HIGHWAY
+from valma_bike_and_walk.connectors import (
+    CONNECTOR_HIGHWAY,
+    merge_connectors,
+    read_connectors,
+)
 from valma_bike_and_walk.osm import read_links, resolve_clip
 from valma_bike_and_walk.signals import CROSSING_ENTRY_HIGHWAY
 
@@ -575,23 +580,20 @@ def stored_network_key(path: Path | str) -> dict[str, Any] | None:
         return None
 
 
-def links_network_key(
-    links_path: Path | str,
-    mode: str,
-    connectors_path: Path | str | None = None,
-) -> dict[str, Any]:
-    """What a graph built from ``links_path`` depends on, as it stands now."""
-    parts: dict[str, Any] = {}
-    if connectors_path is not None:
-        # Only present when given, so graphs without connectors keep their key.
-        parts["connectors"] = file_stamp(connectors_path)
+def links_network_key(links_path: Path | str, mode: str) -> dict[str, Any]:
+    """
+    What ``mode``'s graph from the network GeoPackage depends on, as it stands now.
+
+    Its own layers only -- the links, and the connectors once there are any --
+    so editing the other mode's layer leaves this graph current.
+    """
     return make_key(
         "network",
         format=FORMAT_VERSION,
         mode=mode,
-        links=file_stamp(links_path),
+        links=layer_stamp(links_path, links_module.links_layer(mode)),
+        connectors=layer_stamp(links_path, links_module.connectors_layer(mode)),
         code=code_digest(*BUILD_MODULES),
-        **parts,
     )
 
 
@@ -602,13 +604,13 @@ def network_for_links(
     force_reload: bool = False,
     links: gpd.GeoDataFrame | None = None,
     compress: bool = False,
-    connectors_path: Path | str | None = None,
 ) -> RoutableNetwork:
     """
-    The graph for a link layer: from ``network_path`` if it is current, else built.
+    The graph for ``mode`` in a network GeoPackage: from ``network_path`` if it
+    is current, else built.
 
-    ``connectors_path`` is a connector layer appended to the link layer before
-    the build; it is part of what the graph is current against.
+    The mode's layer is read from ``links_path``, with its connector layer
+    appended when there is one; both are what the graph is current against.
 
     ``compress`` is for a graph meant to be kept (``valma build``); a cache is
     left uncompressed, because it is loaded on every run and is disposable.
@@ -618,14 +620,14 @@ def network_for_links(
     layer in QGIS, add elevation or car volumes to it, or change a speed profile,
     and the next call rebuilds rather than routing on the graph from before.
 
-    ``links`` may hand over the layer already in memory, when the caller has
-    just written it to ``links_path``, to save reading it straight back.
+    ``links`` may hand over the mode's layer already in memory, when the caller
+    has just written it to ``links_path``, to save reading it straight back.
     """
     validate_mode(mode)
     links_path = Path(links_path)
     network_path = Path(network_path)
     # Stamp before reading, so an edit saved mid-build leaves us stale, not wrong.
-    key = links_network_key(links_path, mode, connectors_path)
+    key = links_network_key(links_path, mode)
 
     if network_path.exists() and not force_reload:
         reason = stale_reason(stored_network_key(network_path), key)
@@ -635,11 +637,10 @@ def network_for_links(
         logger.info("Rebuilding %s: %s", network_path, reason)
 
     if links is None:
-        links = links_module.read_links(links_path)
-    if connectors_path is not None:
-        from valma_bike_and_walk.connectors import merge_connectors
-
-        links = merge_connectors(links, links_module.read_links(connectors_path))
+        links = links_module.read_links(links_path, links_module.links_layer(mode))
+    connectors = read_connectors(links_path, mode)
+    if connectors is not None:
+        links = merge_connectors(links, connectors)
     network = network_from_links(links, mode)
     network.source_key = dump_key(key)
     network.save(network_path, compress=compress)
@@ -685,18 +686,20 @@ def _ensure_links(
 
     Two kinds of layer are treated differently on purpose. One under
     ``--cache-dir`` is ours: keyed on the PBF, the extent and the extract code,
-    and re-extracted whenever any of them changes. One at an explicit
-    ``links_path`` is the user's -- possibly hours of QGIS edits -- so an
-    existing file there is never overwritten without ``force_reload``.
+    and re-extracted whenever any of them changes. One in the network
+    GeoPackage at an explicit ``links_path`` is the user's -- possibly hours of
+    QGIS edits -- so an existing ``mode`` layer there is never overwritten
+    without ``force_reload``. The other mode's layers are never touched.
     """
     clip, extent_key = resolve_clip(settings, area, bbox, force_reload)
+    layer = links_module.links_layer(mode)
 
     if links_path is not None:
         path = Path(links_path)
-        if path.exists() and not force_reload:
+        if links_module.has_layer(path, layer) and not force_reload:
             return path, None
         links = links_module.annotate(read_links(settings, mode, clip), mode)
-        links_module.write_links(links, path)
+        links_module.write_links(links, path, layer)
         return path, links
 
     path = settings.links_cache_path(mode, extent_key)
@@ -718,7 +721,7 @@ def _ensure_links(
 
     remove_sidecar(path)
     links = links_module.annotate(read_links(settings, mode, clip), mode)
-    links_module.write_links(links, path)
+    links_module.write_links(links, path, layer)
     write_sidecar(path, key)
     return path, links
 
@@ -749,7 +752,7 @@ def build_links(
     path, links = _ensure_links(settings, mode, area, bbox, force_reload, links_path)
     if links is None:
         logger.info("Loading links from %s", path)
-        links = links_module.read_links(path)
+        links = links_module.read_links(path, links_module.links_layer(mode))
     return path, links
 
 

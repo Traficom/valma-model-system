@@ -83,7 +83,8 @@ def test_the_wrong_link_layer_is_refused_rather_than_mis_joined():
 
 def test_write_edges_gpkg_round_trips_through_a_real_file(tmp_path):
     network, links = built(CHAIN)
-    links_path = write_links(links, tmp_path / "links.gpkg")
+    # A path is read for the network's own mode, as `valma assign --gpkg` does.
+    links_path = write_links(links, tmp_path / "network.gpkg", network.mode)
 
     out = write_edges_gpkg(
         network,

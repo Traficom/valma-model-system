@@ -14,7 +14,9 @@ the current inputs would produce, and any difference means rebuild. A key holds:
 
 - a stamp of every input file -- resolved path, size and modification time
   (:func:`file_stamp`). That is what ``make`` trusts, and it is cheap on a
-  gigabyte GeoPackage where hashing the content would not be;
+  gigabyte GeoPackage where hashing the content would not be. A link layer is
+  stamped by itself (:func:`layer_stamp`), as it shares its GeoPackage with the
+  other mode's;
 - a digest of the source code that does the building (:func:`code_digest`), so
   a change to a speed profile or a penalty rebuilds what it affects rather than
   hiding behind an old graph;
@@ -30,6 +32,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sqlite3
+from contextlib import closing
 from functools import lru_cache
 from importlib import import_module
 from pathlib import Path
@@ -66,6 +70,50 @@ def file_stamp(path: Path | str) -> dict[str, Any]:
         if side.exists():
             stamp[suffix] = _stat(side)
     return stamp
+
+
+def layer_stamp(path: Path | str, layer: str) -> dict[str, Any] | None:
+    """
+    Identity of one layer of a GeoPackage as it is right now, or None if absent.
+
+    A network GeoPackage holds every mode, so a stamp of the whole file would
+    make writing the walk layer look like a change to bike, and the two would
+    keep rebuilding each other's graphs and re-running each other's pipeline
+    steps. GDAL -- and so pyogrio and QGIS -- updates the layer's own
+    ``last_change`` in ``gpkg_contents`` whenever it modifies the layer, and
+    SQLite reads it through the WAL, so this sees an edit to this layer and
+    nothing else. An editor that bypasses GDAL, or a fixed ``OGR_CURRENT_DATE``,
+    would not show up; ``--force-reload`` is there for that.
+
+    A file SQLite cannot read as a GeoPackage is stamped as a whole.
+    """
+    path = Path(path).resolve()
+    if not path.exists():
+        return None
+    try:
+        with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as db:
+            row = db.execute(
+                "SELECT last_change FROM gpkg_contents WHERE lower(table_name) = lower(?)",
+                (layer,),
+            ).fetchone()
+            if row is None:
+                return None
+            try:
+                count = db.execute(
+                    "SELECT feature_count FROM gpkg_ogr_contents "
+                    "WHERE lower(table_name) = lower(?)",
+                    (layer,),
+                ).fetchone()
+            except sqlite3.Error:  # not written by GDAL
+                count = None
+    except sqlite3.Error:
+        return {**file_stamp(path), "layer": layer}
+    return {
+        "path": str(path),
+        "layer": layer,
+        "last_change": row[0],
+        "rows": None if count is None else count[0],
+    }
 
 
 def path_digest(path: Path | str, length: int = 8) -> str:
