@@ -6,13 +6,12 @@ stray fragments but wrong for islands: an archipelago's roads are a network of
 their own, and dropping them leaves every zone on them either snapped across the
 water to the mainland or dropped from the matrix altogether.
 
-This module writes a second link layer holding one straight connector per
-island, from its nearest node to the nearest node of another part of the
-network. Kept beside the mode's links in the network GeoPackage (layer
-``<mode>_connectors``) and merged into the graph whenever that layer is there
-(:func:`read_network_links`), the islands become part of
-the largest component and survive. The connectors are given a deliberately
-absurd speed, so a route across one costs hours: trips *within* an island route
+This module lays one straight connector per island, from its nearest node to
+the nearest node of another part of the network. `valma connect` writes them
+into the mode's own link layer, so the islands become part of the largest
+component and survive, and the layer is still the one thing to open and edit.
+The connectors are given a deliberately absurd speed, so a route across one
+costs hours: trips *within* an island route
 normally, and trips across the water are effectively impossible -- beyond any
 ``--max-minutes`` cutoff, and never a shortcut for anyone else.
 
@@ -24,11 +23,12 @@ no speed override, so the build gives them the mode's base speed like any
 other untagged link, and they are routed and drawn as the path they stand in
 for. Only the longer ones are *islands*. The ``kind`` column says which.
 
-The layer is an ordinary link layer (same columns), so it opens in QGIS next to
-the one it was built from, and any connector can be
-deleted or redrawn by hand. Connectors have ``highway = "connector"``, negative
-``link_id``s so they cannot collide with the extracted links, and their speed in
-``speed_override_kmh``.
+Connectors are ordinary links, so any of them can be deleted or redrawn by
+hand in QGIS. They have ``highway = "connector"``, negative ``link_id``s so
+they cannot collide with the extracted links, and their speed in
+``speed_override_kmh``. That ``highway`` is how `valma connect` finds last
+time's connectors and replaces them (:func:`without_connectors`), so a link
+drawn by hand must not use it.
 
 Parts are joined the way Boruvka's algorithm builds a spanning tree: every part
 reaches for its nearest neighbouring part, those that touch merge, and the
@@ -50,14 +50,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from valma_bike_and_walk.config import PROJECTED_CRS
-from valma_bike_and_walk.links import (
-    OVERRIDE_COLUMN,
-    connectors_layer,
-    has_layer,
-    links_layer,
-    read_links,
-    resolve_endpoints,
-)
+from valma_bike_and_walk.links import OVERRIDE_COLUMN, resolve_endpoints
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +70,10 @@ DEFAULT_GAP_M = 50.0
 KIND_COLUMN = "kind"
 GAP = "gap"
 ISLAND = "island"
+
+#: Columns only connectors fill in, so the link layer loses them along with
+#: its connectors.
+CONNECTOR_COLUMNS = (KIND_COLUMN, "u_part_nodes", "v_part_nodes")
 
 #: Parts smaller than this are left out, and dropped by the build as before.
 #: The fragments below it are almost all data gaps on the mainland -- a
@@ -309,23 +306,56 @@ def _connector_frame(
     )
 
 
-def island_link_ids(connectors: gpd.GeoDataFrame) -> np.ndarray:
+def is_connector(links: gpd.GeoDataFrame) -> np.ndarray:
+    """Which rows of a link layer are connectors `valma connect` laid."""
+    if "highway" not in links.columns:
+        return np.zeros(len(links), dtype=bool)
+    return (links["highway"] == CONNECTOR_HIGHWAY).to_numpy()
+
+
+def without_connectors(links: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """A link layer with its connectors, and the columns only they use, taken out."""
+    kept = links.loc[~is_connector(links)]
+    return kept.drop(columns=[c for c in CONNECTOR_COLUMNS if c in kept.columns])
+
+
+def island_link_ids(links: gpd.GeoDataFrame) -> np.ndarray:
     """
     ``link_id``s of the connectors that cross water rather than a data gap.
 
-    A layer written before gaps were told apart has no ``kind`` column; all of
-    its connectors are islands.
+    ``links`` is a link layer with its connectors in it, or connectors alone. A
+    connector without a ``kind`` -- one drawn by hand, or laid before gaps were
+    told apart -- counts as an island.
     """
+    connectors = links.loc[is_connector(links)]
     ids = connectors["link_id"].to_numpy()
     if KIND_COLUMN not in connectors.columns:
         return ids
     return ids[(connectors[KIND_COLUMN] != GAP).to_numpy()]
 
 
+def _blank_like(column: pd.Series, n: int) -> pd.Series:
+    """``n`` values meaning "nothing here" in ``column``'s type."""
+    if pd.api.types.is_bool_dtype(column):
+        return pd.Series(np.zeros(n, dtype=bool))
+    if pd.api.types.is_integer_dtype(column):
+        # Codes such as signal_entry use 0 for "none".
+        return pd.Series(np.zeros(n, dtype=column.dtype))
+    if pd.api.types.is_float_dtype(column):
+        return pd.Series(np.full(n, np.nan, dtype=column.dtype))
+    return pd.Series([None] * n, dtype=object)
+
+
 def merge_connectors(
     links: gpd.GeoDataFrame, connectors: gpd.GeoDataFrame
 ) -> gpd.GeoDataFrame:
-    """The link layer with connectors appended, ready for the graph build."""
+    """
+    The link layer with connectors appended, as `valma connect` writes it.
+
+    Connectors leave the link layer's columns blank in each column's own type
+    -- a flag False, a code 0 -- so the layer keeps its column types when it is
+    written: a flag column with gaps in it would be written as text.
+    """
     if connectors.crs != links.crs:
         connectors = connectors.to_crs(links.crs)
     clash = np.intersect1d(
@@ -337,26 +367,38 @@ def merge_connectors(
             f"{clash.size} connector link_id(s) are also in the link layer "
             f"(e.g. {int(clash[0])}). Connectors should have negative ids."
         )
-    logger.info("Adding %d connector link(s)", len(connectors))
-    return gpd.GeoDataFrame(
-        pd.concat([links, connectors], ignore_index=True), crs=links.crs
+    n = len(connectors)
+    geometry = links.geometry.name
+    columns = {}
+    for name in links.columns:
+        if name == geometry:
+            continue
+        if name in connectors.columns:
+            columns[name] = connectors[name].reset_index(drop=True)
+        else:
+            columns[name] = _blank_like(links[name], n)
+    for name in connectors.columns:
+        if name not in columns and name != connectors.geometry.name:
+            columns[name] = connectors[name].reset_index(drop=True)
+    columns[geometry] = gpd.GeoSeries(
+        connectors.geometry.to_numpy(), crs=links.crs
     )
+    added = gpd.GeoDataFrame(columns, geometry=geometry, crs=links.crs)
+    logger.info("Adding %d connector link(s)", n)
+    merged = pd.concat([links.reset_index(drop=True), added], ignore_index=True)
+    return gpd.GeoDataFrame(merged, geometry=geometry, crs=links.crs)
 
 
-def read_connectors(path, mode: str) -> gpd.GeoDataFrame | None:
-    """``mode``'s connector layer in the network GeoPackage, or None if it has none."""
-    layer = connectors_layer(mode)
-    if not has_layer(path, layer):
-        return None
-    connectors = read_links(path, layer)
-    # `valma connect` leaves an empty layer when the network is in one piece.
-    return connectors if len(connectors) else None
-
-
-def read_network_links(path, mode: str) -> gpd.GeoDataFrame:
-    """``mode``'s links from the network GeoPackage, with its connectors if any."""
-    links = read_links(path, links_layer(mode))
-    connectors = read_connectors(path, mode)
-    if connectors is not None:
-        links = merge_connectors(links, connectors)
-    return links
+def same_connectors(old: gpd.GeoDataFrame, new: gpd.GeoDataFrame) -> bool:
+    """Whether two sets of connectors join the same nodes in the same way."""
+    def key(frame: gpd.GeoDataFrame) -> list[tuple]:
+        kind = frame[KIND_COLUMN] if KIND_COLUMN in frame.columns else [None] * len(frame)
+        speed = (
+            frame[OVERRIDE_COLUMN] if OVERRIDE_COLUMN in frame.columns
+            else [np.nan] * len(frame)
+        )
+        return sorted(
+            (int(u), int(v), str(k), -1.0 if pd.isna(s) else round(float(s), 6))
+            for u, v, k, s in zip(frame["u"], frame["v"], kind, speed)
+        )
+    return key(old) == key(new)

@@ -10,22 +10,22 @@ succeeded. What it depends on is recorded, after each success, in
 - the size and modification time of every input file from outside the
   pipeline: the OSM extract, the traffic volumes, the zones, the baseline
   matrix, the demand;
-- the version of every pipeline file it read -- the mode's link layer and its
-  connector layer in the network GeoPackage, the travel-time matrix. A layer's
+- the version of every pipeline file it read -- the mode's link layer in the
+  network GeoPackage, the travel-time matrix. A layer's
   version is its own (:func:`~valma_bike_and_walk.cache.layer_stamp`), so the
   other mode's pipeline writing its layers into the same file changes nothing
   here.
 
-The link layer is the subtle one, because three steps write it *in place*:
-extract writes it, dem rewrites it, traffic rewrites it again. Its timestamp
-alone cannot tell "dem has already run" from "the input dem saw has changed",
+The link layer is the subtle one, because four steps write it *in place*:
+extract writes it, dem rewrites it, traffic rewrites it again, and connect
+adds its connectors. Its timestamp alone cannot tell "dem has already run" from "the input dem saw has changed",
 so each writer's version of the file is recorded, and a step reading it is
 compared with the version the writer before it left. A rerun with nothing
 changed then runs nothing, however many steps rewrote the file.
 
 A link layer edited by hand after the pipeline wrote it -- a speed override
 typed in QGIS -- is a new input for the steps that read it *after* its last
-writer (connect, matrix and assign), so they run again. The steps before are not rerun:
+writer (matrix and assign), so they run again. The steps before are not rerun:
 extract would overwrite the edit.
 
 A step also runs when one of its outputs is missing, and every step after one
@@ -43,7 +43,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from valma_bike_and_walk.cache import file_stamp, layer_stamp
-from valma_bike_and_walk.links import connectors_layer, links_layer
+from valma_bike_and_walk.links import links_layer
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +69,7 @@ _NOT_SIGNED = frozenset(
     }
 )
 
-STATE_VERSION = 2  # 2: link layers stamped by themselves, not the whole file
+STATE_VERSION = 3  # 2: link layers stamped by themselves; 3: connectors in them
 
 
 @dataclass(frozen=True)
@@ -100,7 +100,7 @@ class Step:
     #: The command line it runs with, after the settings files.
     argv: list[str]
     args: argparse.Namespace
-    #: Pipeline files it reads, by name ("links", "connectors").
+    #: Pipeline files it reads, by name ("links", "travel_times").
     reads: list[str] = field(default_factory=list)
     #: Pipeline files it writes, by name.
     writes: list[str] = field(default_factory=list)
@@ -156,7 +156,6 @@ def build_plan(
     travel_times = (Path(matrix.output_dir) / f"travel_times_{mode}.npz").resolve()
     files = {
         "links": PipelineFile(links, links_layer(mode)),
-        "connectors": PipelineFile(links, connectors_layer(mode)),
         "travel_times": PipelineFile(travel_times),
     }
     # Every step names the mode itself: dem, traffic and connect would
@@ -205,18 +204,18 @@ def build_plan(
     if traffic is not None:
         steps[-1].external = [Path(traffic.volumes)]
 
-    # Connect always writes its layer -- empty when the network is in one
-    # piece -- and matrix and assign route with it whenever it is there.
+    # Connect replaces the connectors in the layer, and rewrites it only when
+    # they change.
     add(
         "connect",
         ["connect", "--links", str(links), *for_mode],
         reads=["links"],
-        writes=["connectors"],
+        writes=["links"],
     )
     routed = add(
         "matrix",
         ["matrix", "--links", str(links)],
-        reads=["links", "connectors"],
+        reads=["links"],
         writes=["travel_times"],
     )
     if routed is not None:
@@ -245,7 +244,7 @@ def build_plan(
     assigned = add(
         "assign",
         ["assign", "--links", str(links)],
-        reads=["links", "connectors"],
+        reads=["links"],
     )
     if assigned is not None:
         steps[-1].external = [

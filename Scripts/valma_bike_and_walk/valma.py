@@ -14,9 +14,9 @@ VALMA makes two calls, and everything else stays on this side:
   just written. It writes one volumes GeoPackage per mode, a column per
   period, and returns where they went and the person-km each period loaded.
 
-The network is one GeoPackage holding a layer per mode, ``walk`` and ``bike``
-(and ``walk_connectors`` / ``bike_connectors`` once `valma connect` has run on
-it), as `valma extract` writes it; :func:`check_network` says what is wrong
+The network is one GeoPackage holding a layer per mode, ``walk`` and ``bike``,
+as `valma extract` writes it (with island connectors in them once `valma
+connect` has run on it); :func:`check_network` says what is wrong
 with one before VALMA spends hours on EMME. The commands' other options come
 from VALMA's parameters, per mode and command (``Setup.options``). VALMA passes
 what it owns -- the network, its zone data file, the submodel column naming its
@@ -274,11 +274,7 @@ def assign(
         _network_and_links,
         _record,
     )
-    from valma_bike_and_walk.connectors import (
-        island_link_ids,
-        merge_connectors,
-        read_connectors,
-    )
+    from valma_bike_and_walk.connectors import island_link_ids
     from valma_bike_and_walk.gpkg import write_edges_gpkg
     from valma_bike_and_walk.links import read_links
     from valma_bike_and_walk.zones import Zones
@@ -345,11 +341,7 @@ def assign(
         # Island crossings stand in for nothing anyone travels on, so they are
         # left off the map as `valma assign --gpkg` leaves them.
         layer = read_links(links_path, links_layer(mode))
-        edge_mask = np.ones(network.n_edges, dtype=bool)
-        connectors = read_connectors(links_path, mode)
-        if connectors is not None:
-            layer = merge_connectors(layer, connectors)
-            edge_mask &= ~np.isin(network.link_id, island_link_ids(connectors))
+        edge_mask = ~np.isin(network.link_id, island_link_ids(layer))
         if not all_links:
             edge_mask &= np.logical_or.reduce([v > 0 for v in volumes.values()])
         gpkg = args.output_dir / f"{mode}_volumes.gpkg"

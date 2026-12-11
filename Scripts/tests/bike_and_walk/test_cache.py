@@ -179,19 +179,6 @@ def test_writing_the_other_modes_layer_keeps_this_graph(links_path, tmp_path, bu
     assert builds == ["walk"]
 
 
-def test_connectors_added_beside_the_layer_rebuild_its_graph(
-    links_path, tmp_path, builds
-):
-    graph = tmp_path / "cache" / "walk.npz"
-    network_for_links(links_path, "walk", graph)
-
-    links = read_links(links_path, "walk")
-    write_links(links.iloc[:0], links_path, "walk_connectors")
-    network_for_links(links_path, "walk", graph)
-
-    assert builds == ["walk", "walk"]
-
-
 def test_an_edited_layer_rebuilds_its_graph(links_path, tmp_path, builds):
     graph = tmp_path / "cache" / "walk.npz"
     before = network_for_links(links_path, "walk", graph)

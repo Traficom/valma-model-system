@@ -13,16 +13,16 @@ holds the whole network, a layer per mode:
   valma traffic --links output/network.gpkg --volumes model_links.gpkg
      -> the same layers, + car_volume on the roads that carry cars  (optional)
 
-  valma connect --links output/network.gpkg --mode bike
-     -> layer bike_connectors: islands joined to the rest (optional; without
-        it, islands are dropped from the graph)
+  valma connect --links output/network.gpkg
+     -> the same layers, + connectors joining islands to the rest (optional;
+        without them, islands are dropped from the graph)
 
   valma matrix  --links output/network.gpkg --mode bike --centroids points.csv
   valma assign  --links output/network.gpkg --mode bike --centroids points.csv \\
                 --demand od.csv --gpkg
 
-`dem` and `traffic` work on every mode's layer unless given `--mode`. A mode's
-connectors are routed with it whenever its connector layer is there.
+`dem`, `traffic` and `connect` work on every mode's layer unless given
+`--mode`.
 
 `matrix --distance` measures how far each routed journey is as well as how
 long it takes, along the same route, and writes it as `metres` in the .npz and
@@ -95,13 +95,15 @@ from valma_bike_and_walk.connectors import (
     DEFAULT_CONNECTOR_SPEED_KMH,
     DEFAULT_GAP_M,
     DEFAULT_MIN_COMPONENT_NODES,
+    CONNECTOR_HIGHWAY,
     GAP,
     KIND_COLUMN,
+    is_connector,
     island_connectors,
     island_link_ids,
     merge_connectors,
-    read_connectors,
-    read_network_links,
+    same_connectors,
+    without_connectors,
 )
 from valma_bike_and_walk.config import (
     DEFAULT_INDEX_STORAGE,
@@ -299,8 +301,8 @@ def _add_source(parser: argparse.ArgumentParser) -> None:
         type=Path,
         help=(
             "Build from this network GeoPackage (as written by 'valma "
-            "extract', edits and all): its layer named after --mode, with the "
-            "<mode>_connectors layer 'valma connect' adds, if there is one. "
+            "extract', edits and all): its layer named after --mode, with any "
+            "connectors 'valma connect' added to it. "
             "The graph is cached under --cache-dir, so there is no separate "
             "'valma build' step to run first. Also the layer that --gpkg "
             "draws results on."
@@ -333,8 +335,8 @@ def _network_out(args: argparse.Namespace, settings: Settings) -> Path:
 
 
 def _link_layer(args: argparse.Namespace) -> gpd.GeoDataFrame:
-    """``--mode``'s layer of ``--links``, with its connectors when it has some."""
-    return read_network_links(args.links, args.mode)
+    """``--mode``'s layer of ``--links``, connectors and all."""
+    return links_module.read_links(args.links, links_module.links_layer(args.mode))
 
 
 def _warn_if_built_from_another_layer(
@@ -466,21 +468,32 @@ def _layer_modes(args: argparse.Namespace) -> list[str]:
 
 def cmd_connect(args: argparse.Namespace) -> int:
     for mode in _layer_modes(args):
-        links = links_module.read_links(args.links, links_module.links_layer(mode))
+        layer = links_module.links_layer(mode)
+        links = links_module.read_links(args.links, layer)
+        # Last time's connectors go first: they would make every island look
+        # joined already, and an edit since may have made some of them wrong.
+        old = links.loc[is_connector(links)]
+        network = without_connectors(links)
         connectors = island_connectors(
-            links,
+            network,
             min_nodes=args.min_nodes,
             speed_kmh=args.speed_kmh,
             gap_m=args.gap_m,
         )
-        layer = links_module.connectors_layer(mode)
-        if connectors.empty:
-            # Written empty all the same, so connectors from an earlier run
-            # cannot outlive the islands they joined.
-            links_module.write_links(links.iloc[:0], args.links, layer)
-            print(f"{mode}: already in one piece; no connectors needed.")
+        if same_connectors(old, connectors):
+            # Not rewritten: a national layer takes minutes to write, and a
+            # new version of it would make every graph built from it stale.
+            print(f"{mode}: {len(old):,} connector(s) already in place; layer unchanged.")
             continue
-        links_module.write_links(connectors, args.links, layer)
+        if not old.empty:
+            print(f"{mode}: replacing {len(old):,} connector(s) from before")
+        if connectors.empty:
+            links_module.write_links(network, args.links, layer)
+            print(f"{mode}: in one piece; no connectors needed.")
+            continue
+        links_module.write_links(
+            merge_connectors(network, connectors), args.links, layer
+        )
         gaps = connectors[KIND_COLUMN] == GAP
         islands = connectors.loc[~gaps, "length_m"]
         print(f"{mode}: {len(connectors):,} connectors -> {args.links}, layer {layer!r}")
@@ -494,8 +507,9 @@ def cmd_connect(args: argparse.Namespace) -> int:
                 f"{islands.median():,.0f} m, longest {islands.max():,.0f} m, "
                 f"at {args.speed_kmh:g} km/h"
             )
-    print("\nThey are routed with their mode from now on:")
-    print(f"  valma matrix --links {args.links} --mode <mode> ...")
+    print(f"\nConnectors have highway = {CONNECTOR_HIGHWAY!r}; the next "
+          "'valma connect' replaces them,\nso give a link drawn by hand any "
+          "other highway.")
     return 0
 
 
@@ -927,15 +941,13 @@ def cmd_assign(args: argparse.Namespace) -> int:
         layer = links_module.read_links(
             links_path, links_module.links_layer(args.mode)
         )
-        edge_mask = None
-        connectors = read_connectors(links_path, args.mode)
-        if connectors is not None:
-            # Gap connectors stand in for real paths, so they are drawn, from
-            # the connector layer's geometry. Island crossings carry no real
-            # traffic -- nobody rows across -- so they stay in
-            # link_volumes_<mode>.npz but are left off the map.
-            layer = merge_connectors(layer, connectors)
-            edge_mask = ~np.isin(network.link_id, island_link_ids(connectors))
+        # Gap connectors stand in for real paths, so they are drawn. Island
+        # crossings carry no real traffic -- nobody rows across -- so they
+        # stay in link_volumes_<mode>.npz but are left off the map.
+        crossings = island_link_ids(layer)
+        edge_mask = (
+            ~np.isin(network.link_id, crossings) if crossings.size else None
+        )
         write_edges_gpkg(
             network,
             layer,
@@ -1402,7 +1414,7 @@ def build_parser() -> argparse.ArgumentParser:
     connect = sub.add_parser(
         "connect",
         help=(
-            "Write connector links joining islands and other disconnected "
+            "Add connector links joining islands and other disconnected "
             "parts to the rest of the network, so the build keeps them."
         ),
     )
@@ -1410,7 +1422,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--links",
         type=Path,
         required=True,
-        help="Network GeoPackage; each mode's connectors go in beside its links.",
+        help="Network GeoPackage; each mode's connectors go into its own layer.",
     )
     connect.add_argument(
         "--mode",

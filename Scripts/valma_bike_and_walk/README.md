@@ -25,8 +25,8 @@ finland.osm.pbf ──valma extract──▶ network.gpkg ──matrix · assign
 ```
 
 One GeoPackage holds the whole network, a layer per mode: `walk` and `bike`,
-and `walk_connectors` / `bike_connectors` once islands are joined. It is also
-what the VALMA model system takes, with `--bike-and-walk-network`.
+with island connectors in them once islands are joined. It is also what the
+VALMA model system takes, with `--bike-and-walk-network`.
 
 `matrix` and `assign` build the routable graph from the link layer themselves
 and cache it under `--cache-dir` — there is no separate build step to run, and
@@ -149,7 +149,7 @@ valma traffic --links output/network.gpkg --volumes data/link_volumes.gpkg
 
 # Optional: keep islands in the graph -- see "Islands" below
 valma connect --links output/network.gpkg
-#   -> layers bike_connectors and walk_connectors, routed with their mode from now on
+#   -> connectors added to both layers in place (--mode for one)
 
 # Route against the mode's layer directly -- the routable graph is built and
 # cached under .cache/ the first time, and reused until the layer changes
@@ -304,24 +304,24 @@ valma overlay --mode bike --quantity distance \
 
 ### One GeoPackage, a layer per mode
 
-The whole network is one GeoPackage, `output/network.gpkg` by default. Each
-mode's links are a layer named after the mode, `walk` and `bike`, and each
-mode's island connectors (see [Islands](#islands)) a layer beside it,
-`walk_connectors` and `bike_connectors`:
+The whole network is one GeoPackage, `output/network.gpkg` by default, with a
+layer per mode named after it: `walk` and `bike`. Each layer is everything
+about its mode -- links, elevation, car volumes and island connectors (see
+[Islands](#islands)) -- so it is the one thing to open and edit:
 
 - `extract` writes its `--mode`'s layer into the file and keeps the others;
   an existing layer is the user's and is only replaced with `--force-reload`.
 - `dem`, `traffic` and `connect` work on every mode's layer in the file, or
-  only `--mode`'s.
-- `build`, `matrix`, `assign` and `view` read `--mode`'s layer, with its
-  connectors when its connector layer is there.
+  only `--mode`'s, in place.
+- `build`, `matrix`, `assign` and `view` read `--mode`'s layer.
 - Writing one layer replaces that layer only. Caches and `valma pipeline`
-  follow each layer by itself, so the walk pipeline writing its layers does not
+  follow each layer by itself, so the walk pipeline writing its layer does not
   make the bike graph stale or rerun bike's steps.
 
 Link layers from before were a file per mode, `<mode>_links.gpkg` with one
-layer called `links`, and `<mode>_connectors.gpkg` beside it. Copy them into
-one file, elevation and car volumes included, from `Scripts`:
+layer called `links`, and `<mode>_connectors.gpkg` beside it. Copy the links
+into one file, elevation and car volumes included, and run `valma connect` on
+it again to put the connectors in. From `Scripts`:
 
 ```python
 from pathlib import Path
@@ -332,10 +332,11 @@ for mode in ("walk", "bike"):
     old = Path(f"output/{mode}_links.gpkg")
     if old.exists():
         write_links(read_links(old, LINKS_LAYER), network, mode)
-    connectors = Path(f"output/{mode}_connectors.gpkg")
-    if connectors.exists():
-        write_links(read_links(connectors, LINKS_LAYER), network, f"{mode}_connectors")
 ```
+
+A network file from the short while connectors had layers of their own
+(`walk_connectors`, `bike_connectors`) needs only `valma connect` run on it
+again; the old connector layers are then ignored and can be deleted in QGIS.
 
 ### Editing the link layer
 
@@ -377,23 +378,26 @@ whatever CRS the file is in.
 The build keeps only the largest connected part of the network, which drops
 stray fragments but also every island's roads — and with them the zones on
 those islands, or it snaps them across the water to the mainland. `valma
-connect` writes a connector layer beside each mode's links, with one straight
-connector per island, from its nearest node to the nearest node of another part
-of the network:
+connect` adds connectors to each mode's layer, one straight connector per
+island, from its nearest node to the nearest node of another part of the
+network:
 
 ```bash
 valma connect --links output/network.gpkg              # every mode; --mode for one
-#   -> layers bike_connectors and walk_connectors in output/network.gpkg
+#   -> connectors added to the walk and bike layers in output/network.gpkg
 valma matrix --links output/network.gpkg --mode bike --centroids centroids.csv --id-column id
 ```
 
-From then on `build`, `matrix`, `assign` and `view` route a mode with its
-connectors whenever its `<mode>_connectors` layer is there; delete the layer
-to route without them. A network already in one piece gets an empty layer, so
-connectors from an earlier run cannot outlive the islands they joined.
-`assign --gpkg` leaves the island crossings off the map; their volumes
-(normally none) are still in `link_volumes_<mode>.npz`. Adding, editing or
-removing connectors rebuilds the cached graph.
+Connectors are links like any other in the layer, with `highway = connector`.
+That is how `valma connect` finds them again: each run takes out the
+connectors from the last one and lays them afresh for the layer as it now is,
+so an island joined by hand since loses its connector, and none outlives the
+part it joined. When nothing has changed, the layer is left as it was. **A
+link drawn by hand must not have `highway = connector`**, or the next
+`valma connect` deletes it; to keep a connector you redrew, give it another
+`highway`. `assign --gpkg` leaves the island crossings off the map; their
+volumes (normally none) are still in `link_volumes_<mode>.npz`. Adding,
+editing or removing connectors rebuilds the cached graph, as any edit does.
 
 - Connectors run at `--speed-kmh` (default 0.1 km/h, so 100 m costs an hour).
   They are there to keep islands routable *within* themselves, not to make the
@@ -411,10 +415,10 @@ removing connectors rebuilds the cached graph.
 - Each island reaches for its *nearest* other part, and groups that touch then
   reach again, so a chain of islands is joined island to island, not each one
   straight to the mainland.
-- It is an ordinary link layer (`highway = connector`, negative `link_id`s,
+- Connectors are ordinary links (`highway = connector`, negative `link_id`s,
   `speed_override_kmh` set, `u_part_nodes`/`v_part_nodes` giving the size of
-  the part at each end). Open it in QGIS, delete or redraw connectors as you
-  like, and the next build uses your version.
+  the part at each end). Delete or redraw them in QGIS as you like, and the
+  next build uses your version -- until `valma connect` is run again.
 - An island with no roads at all in the PBF has nothing to connect; zones on it
   are still dropped by `--max-snap-distance`.
 
@@ -525,8 +529,7 @@ interface the VALMA model system calls, in process (see
 [docs/emme-deployment.md](docs/emme-deployment.md) for installing into EMME's
 Python). VALMA turns it on with `--bike-and-walk-network network.gpkg` (or
 `BIKE_AND_WALK_NETWORK` in its `dev-config.json`): the network GeoPackage this
-package prepares, with layers `walk` and `bike` (and their `_connectors`, if
-any). Without it, VALMA runs as it always has and never imports this package.
+package prepares, with layers `walk` and `bike`, island connectors and all. Without it, VALMA runs as it always has and never imports this package.
 What VALMA does with it:
 
 ```python
@@ -1477,7 +1480,7 @@ Scripts/valma_bike_and_walk/
 ├── cli.py         extract / dem / traffic / build / matrix / assign
 ├── scenarios/     settings files: base.toml, and bike.toml / walk.toml extending it
 ├── docs/          design notes, and running inside EMME's Python
-└── scripts/       benchmarks and counter comparisons, run from Scripts
+└── scripts/       benchmarks, counter comparisons and test-network clipping, run from Scripts
 ```
 
 Data flows one way: `osm` → `links` → `network` → (`centroids` or `zones` +)

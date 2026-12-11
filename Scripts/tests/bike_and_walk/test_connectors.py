@@ -9,9 +9,11 @@ from scipy.sparse.csgraph import dijkstra
 from valma_bike_and_walk.cli import main
 from valma_bike_and_walk.connectors import (
     CONNECTOR_HIGHWAY,
+    is_connector,
     island_connectors,
+    island_link_ids,
     merge_connectors,
-    read_connectors,
+    without_connectors,
 )
 from valma_bike_and_walk.links import read_links, write_links
 from valma_bike_and_walk.network import network_from_links
@@ -127,12 +129,16 @@ def test_connect_then_route_from_the_command_line(archipelago, tmp_path):
     assert list(without["ids"]) == [1]
 
     assert main(["connect", "--links", str(links_path), "--min-nodes", "3"]) == 0
-    assert len(read_links(links_path, "walk_connectors")) == 2
+    assert is_connector(read_links(links_path, "walk")).sum() == 2
 
     # Routed with them from now on: the cached plain graph is not reused.
     assert main(["matrix", *common]) == 0
     with_islands = np.load(tmp_path / "out" / "travel_times_walk.npz")
     assert list(with_islands["ids"]) == [1, 2]
+
+
+def connectors_in(path, mode):
+    return read_links(path, mode).loc[lambda f: is_connector(f)]
 
 
 def test_connect_works_on_each_modes_layer_and_clears_stale_connectors(
@@ -141,14 +147,69 @@ def test_connect_works_on_each_modes_layer_and_clears_stale_connectors(
     path = write_links(archipelago, tmp_path / "network.gpkg", "walk")
     write_links(archipelago, path, "bike")
     assert main(["connect", "--links", str(path), "--min-nodes", "3"]) == 0
-    assert len(read_links(path, "walk_connectors")) == 2
-    assert len(read_links(path, "bike_connectors")) == 2
+    assert len(connectors_in(path, "walk")) == 2
+    assert len(connectors_in(path, "bike")) == 2
+    # The connectors go into the mode's own layer, and nowhere else.
+    from valma_bike_and_walk.links import layer_names
+    assert sorted(layer_names(path)) == ["bike", "walk"]
 
     # Joined by hand since: nothing left to connect, and no stale connectors.
-    write_links(archipelago.query("u < 10"), path, "bike")
+    bike = read_links(path, "bike")
+    write_links(bike[(bike.u < 10) | is_connector(bike)], path, "bike")
     assert main(["connect", "--links", str(path), "--mode", "bike"]) == 0
-    assert read_connectors(path, "bike") is None
-    assert len(read_links(path, "walk_connectors")) == 2
+    bike = read_links(path, "bike")
+    assert not is_connector(bike).any()
+    assert "kind" not in bike.columns
+    assert len(bike) == len(archipelago.query("u < 10"))
+    assert len(connectors_in(path, "walk")) == 2
+
+
+def test_connect_twice_leaves_the_layer_as_it_was(archipelago, tmp_path):
+    from valma_bike_and_walk.cache import layer_stamp
+
+    path = write_links(archipelago, tmp_path / "network.gpkg", "walk")
+    assert main(["connect", "--links", str(path), "--min-nodes", "3"]) == 0
+    stamp = layer_stamp(path, "walk")
+    assert main(["connect", "--links", str(path), "--min-nodes", "3"]) == 0
+    assert layer_stamp(path, "walk") == stamp
+    assert len(connectors_in(path, "walk")) == 2
+
+
+def test_connect_replaces_its_connectors_when_they_change(archipelago, tmp_path):
+    path = write_links(archipelago, tmp_path / "network.gpkg", "walk")
+    assert main(["connect", "--links", str(path), "--min-nodes", "3"]) == 0
+    # The fragment of two nodes is big enough now: one more connector.
+    assert main(["connect", "--links", str(path), "--min-nodes", "2"]) == 0
+    connectors = connectors_in(path, "walk")
+    assert len(connectors) == 3
+    assert sorted(connectors.link_id) == [-3, -2, -1]
+
+
+def test_connectors_keep_the_layers_column_types(archipelago, tmp_path):
+    archipelago = archipelago.assign(bridge=False, signal_entry=np.int16(0))
+    path = write_links(archipelago, tmp_path / "network.gpkg", "walk")
+    assert main(["connect", "--links", str(path), "--min-nodes", "3"]) == 0
+    links = read_links(path, "walk")
+    # Written as flags and numbers, not as text with gaps in it.
+    assert links["bridge"].dtype == bool
+    assert not links["bridge"].any()
+    assert np.issubdtype(links["signal_entry"].dtype, np.integer)
+    # The extracted links come back as they were.
+    pd_cols = [c for c in archipelago.columns if c != "geometry"]
+    kept = without_connectors(links).reset_index(drop=True)
+    assert kept[pd_cols].equals(archipelago[pd_cols].reset_index(drop=True))
+
+
+def test_island_link_ids_skip_gaps_and_links():
+    links = links_frame(
+        chain(1, 24.000, first_link_id=0)
+        + chain(41, 24.0034, first_link_id=40)
+        + chain(11, 24.020, first_link_id=10)
+    )
+    connectors = island_connectors(links, min_nodes=3, gap_m=50)
+    layer = merge_connectors(links, connectors)
+    islands = connectors.loc[connectors.kind == "island", "link_id"]
+    assert sorted(island_link_ids(layer)) == sorted(islands)
 
 
 def test_assign_leaves_connectors_off_the_volume_map(archipelago, tmp_path):

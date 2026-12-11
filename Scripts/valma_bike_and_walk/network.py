@@ -63,11 +63,7 @@ from valma_bike_and_walk.config import (
     Settings,
     validate_mode,
 )
-from valma_bike_and_walk.connectors import (
-    CONNECTOR_HIGHWAY,
-    merge_connectors,
-    read_connectors,
-)
+from valma_bike_and_walk.connectors import CONNECTOR_HIGHWAY
 from valma_bike_and_walk.osm import read_links, resolve_clip
 from valma_bike_and_walk.signals import CROSSING_ENTRY_HIGHWAY
 
@@ -584,15 +580,14 @@ def links_network_key(links_path: Path | str, mode: str) -> dict[str, Any]:
     """
     What ``mode``'s graph from the network GeoPackage depends on, as it stands now.
 
-    Its own layers only -- the links, and the connectors once there are any --
-    so editing the other mode's layer leaves this graph current.
+    Its own layer only, connectors and all, so editing the other mode's layer
+    leaves this graph current.
     """
     return make_key(
         "network",
         format=FORMAT_VERSION,
         mode=mode,
         links=layer_stamp(links_path, links_module.links_layer(mode)),
-        connectors=layer_stamp(links_path, links_module.connectors_layer(mode)),
         code=code_digest(*BUILD_MODULES),
     )
 
@@ -609,8 +604,8 @@ def network_for_links(
     The graph for ``mode`` in a network GeoPackage: from ``network_path`` if it
     is current, else built.
 
-    The mode's layer is read from ``links_path``, with its connector layer
-    appended when there is one; both are what the graph is current against.
+    The mode's layer is read from ``links_path``, connectors and all; it is what
+    the graph is current against.
 
     ``compress`` is for a graph meant to be kept (``valma build``); a cache is
     left uncompressed, because it is loaded on every run and is disposable.
@@ -638,9 +633,6 @@ def network_for_links(
 
     if links is None:
         links = links_module.read_links(links_path, links_module.links_layer(mode))
-    connectors = read_connectors(links_path, mode)
-    if connectors is not None:
-        links = merge_connectors(links, connectors)
     network = network_from_links(links, mode)
     network.source_key = dump_key(key)
     network.save(network_path, compress=compress)

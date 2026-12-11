@@ -69,7 +69,7 @@ logger = logging.getLogger(__name__)
 
 #: Layer name of the GeoPackages results are drawn on (``<mode>_volumes.gpkg``).
 #: A *network* GeoPackage names its layers after the modes instead: see
-#: :func:`links_layer` and :func:`connectors_layer`.
+#: :func:`links_layer`.
 LINKS_LAYER = "links"
 
 #: The network GeoPackage `valma extract` writes into by default.
@@ -212,20 +212,15 @@ _CAR_LANE_CROSSING_HIGHWAYS = frozenset(
 
 #
 # One network GeoPackage holds every mode: layer ``walk`` and layer ``bike``,
-# each with its island connectors beside it in ``walk_connectors`` and
-# ``bike_connectors`` once `valma connect` has run. Writing one layer replaces
-# that layer only, so `valma dem` on bike leaves walk as it was.
+# each with its island connectors in it once `valma connect` has run. Writing
+# one layer replaces that layer only, so `valma dem` on bike leaves walk as it
+# was.
 
 
 def links_layer(mode: str) -> str:
     """The layer holding ``mode``'s links in a network GeoPackage: the mode's name."""
     validate_mode(mode)
     return mode
-
-
-def connectors_layer(mode: str) -> str:
-    """The layer holding ``mode``'s island connectors, beside its links."""
-    return f"{links_layer(mode)}_connectors"
 
 
 def layer_names(path: Path | str) -> list[str]:

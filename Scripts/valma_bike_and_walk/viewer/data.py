@@ -22,11 +22,7 @@ import shapely
 
 from valma_bike_and_walk import links as links_module
 from valma_bike_and_walk.cache import layer_stamp
-from valma_bike_and_walk.connectors import (
-    island_link_ids,
-    merge_connectors,
-    read_connectors,
-)
+from valma_bike_and_walk.connectors import island_link_ids
 from valma_bike_and_walk.osm import CONSTRUCTION_COLUMN
 from valma_bike_and_walk.speeds import (
     CYCLE_LANE_FACTOR,
@@ -72,12 +68,8 @@ def layer_key(path: Path, layer: str) -> str:
 
 
 def network_key(links_path: Path, mode: str) -> str:
-    """A name for what ``mode``'s layers of a network GeoPackage hold right now."""
-    key = layer_key(links_path, links_module.links_layer(mode))
-    connectors = links_module.connectors_layer(mode)
-    if links_module.has_layer(links_path, connectors):
-        key += "+" + layer_key(links_path, connectors)
-    return key
+    """A name for what ``mode``'s layer of a network GeoPackage holds right now."""
+    return layer_key(links_path, links_module.links_layer(mode))
 
 
 def prepare_links(links_path: Path, mode: str, cache_dir: Path) -> gpd.GeoDataFrame:
@@ -97,10 +89,8 @@ def prepare_links(links_path: Path, mode: str, cache_dir: Path) -> gpd.GeoDataFr
 
     logger.info("Preparing %s %s for the viewer (once per version)", links_path, mode)
     links = links_module.read_links(links_path, links_module.links_layer(mode))
-    connectors = read_connectors(links_path, mode)
-    if connectors is not None:
-        crossings = island_link_ids(connectors)
-        links = merge_connectors(links, connectors)
+    crossings = island_link_ids(links)
+    if crossings.size:
         links = links[~links["link_id"].isin(crossings)]
     links = links.to_crs(WEB_MERCATOR).reset_index(drop=True)
     if "length_m" not in links.columns or links["length_m"].isna().any():

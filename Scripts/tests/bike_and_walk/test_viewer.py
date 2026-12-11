@@ -9,6 +9,7 @@ mapbox_vector_tile = pytest.importorskip("mapbox_vector_tile")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from valma_bike_and_walk import links as links_module  # noqa: E402
+from valma_bike_and_walk.connectors import CONNECTOR_HIGHWAY, merge_connectors  # noqa: E402
 from valma_bike_and_walk.viewer.data import (  # noqa: E402
     ViewerData,
     load_run,
@@ -527,17 +528,17 @@ def test_cases_are_saved_through_the_api(two_ways, tmp_path):
     assert client.post("/api/calibrate", json={**body, "vias": []}).status_code == 400
 
 
-def test_flags_survive_a_merge_with_connectors(tmp_path):
-    """A connector layer lacks the signal columns; the cache must keep them flags."""
+def test_flags_survive_connectors_in_the_layer(tmp_path):
+    """Connectors have no signals of their own; the cache must keep them flags."""
     raw = links_module.annotate(links_module.normalise(links_frame(ROWS), "bike"), "bike")
     raw["traffic_signal_at_start"] = [False, False]
     raw["traffic_signal_at_end"] = [False, True]
-    links_path = tmp_path / "network.gpkg"
-    links_module.write_links(raw, links_path, "bike")
     connector = raw.iloc[[0]].copy()
     connector = connector[["link_id", "u", "v", "highway", "geometry"]]
     connector["link_id"] = -1
-    links_module.write_links(connector, links_path, "bike_connectors")
+    connector["highway"] = CONNECTOR_HIGHWAY
+    links_path = tmp_path / "network.gpkg"
+    links_module.write_links(merge_connectors(raw, connector), links_path, "bike")
 
     links = prepare_links(links_path, "bike", tmp_path / "cache")
     flags = links.set_index("link_id")["traffic_signal_at_end"]

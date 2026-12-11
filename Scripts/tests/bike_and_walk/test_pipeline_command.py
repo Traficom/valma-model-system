@@ -87,10 +87,8 @@ class World:
             assert argv[argv.index("--mode") + 1] == "bike"
         if command == "extract":
             write_layer(self.links, "bike", "links")
-        elif command in ("dem", "traffic"):
+        elif command in ("dem", "traffic", "connect"):
             write_layer(self.links, "bike", read_layer(self.links, "bike") + f"+{command}")
-        elif command == "connect":
-            write_layer(self.links, "bike_connectors", "connectors")
         elif command == "matrix":
             self.travel_times.write_text("times")
         elif command == "overlay":
@@ -194,11 +192,15 @@ def test_new_demand_reruns_assign_only(tmp_path):
 
 
 def test_a_hand_edit_of_the_links_reruns_what_reads_them_after(tmp_path):
-    """An override typed in QGIS: connect, matrix and overlay, never extract over it."""
+    """
+    An override typed in QGIS, or a connector redrawn: what routes on the
+    layer, never extract over it. Connect wrote the layer last, so it is not
+    rerun either: redrawing a connector is an edit like any other.
+    """
     world = World(tmp_path)
     world.go()
     write_layer(world.links, "bike", read_layer(world.links, "bike") + "+edit")
-    assert world.go()[1] == ["connect", "matrix", "overlay", "assign"]
+    assert world.go()[1] == ["matrix", "overlay", "assign"]
     assert world.go()[1] == []
 
 
@@ -206,16 +208,8 @@ def test_the_other_mode_writing_its_layers_into_the_network_reruns_nothing(tmp_p
     """The walk pipeline shares the GeoPackage; its writes are not bike's inputs."""
     world = World(tmp_path)
     world.go()
-    for layer in ("walk", "walk_connectors"):
-        write_layer(world.links, layer, "walk's")
+    write_layer(world.links, "walk", "walk's")
     assert world.go()[1] == []
-
-
-def test_hand_edited_connectors_rerun_what_routes_with_them(tmp_path):
-    world = World(tmp_path)
-    world.go()
-    write_layer(world.links, "bike_connectors", "redrawn by hand")
-    assert world.go()[1] == ["matrix", "overlay", "assign"]
 
 
 def test_a_missing_output_reruns_its_step(tmp_path):
@@ -342,11 +336,11 @@ def test_the_real_commands_run_once_and_then_stay_up_to_date(real_project, tmp_p
     out = tmp_path / "output" / "base"
     assert (out / "network.gpkg").exists() and (out / "travel_times_walk.npz").exists()
     assert (out / "link_volumes_walk.npz").exists()
-    # The chain is in one piece, so connect leaves its layer empty, and matrix
-    # runs without connectors.
-    from valma_bike_and_walk.connectors import read_connectors
+    # The chain is in one piece, so connect adds no connectors to the layer.
+    from valma_bike_and_walk.connectors import is_connector
+    from valma_bike_and_walk.links import read_links
 
-    assert read_connectors(out / "network.gpkg", "walk") is None
+    assert not is_connector(read_links(out / "network.gpkg", "walk")).any()
 
     again = pipeline()
     assert {again[s] for s in ran} == {"up to date"}
@@ -447,8 +441,6 @@ def test_walk_and_bike_pipelines_share_one_network_without_rerunning_each_other(
     assert main(["pipeline", "-c", str(bike), "--skip", "dem"]) == 0
 
     network = tmp_path / "output" / "base" / "network.gpkg"
-    assert {"walk", "walk_connectors", "bike", "bike_connectors"} <= set(
-        links_module.layer_names(network)
-    )
+    assert set(links_module.layer_names(network)) == {"walk", "bike"}
     statuses = set(pipeline().values()) - {"skipped (--skip)", "skipped (not configured)"}
     assert statuses == {"up to date"}

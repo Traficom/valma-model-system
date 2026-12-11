@@ -71,7 +71,6 @@ def test_the_modes_share_one_geopackage_a_layer_each(tmp_path):
     assert set(links_module.layer_names(path)) == {"walk", "bike"}
     assert len(read_links(path, "walk")) == 1
     assert len(read_links(path, "bike")) == 2
-    assert links_module.connectors_layer("bike") == "bike_connectors"
 
 
 def test_a_missing_layer_is_named_with_the_ones_there_are(tmp_path):

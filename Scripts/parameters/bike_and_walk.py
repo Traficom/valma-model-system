@@ -1,8 +1,8 @@
 ### WALK AND BIKE PARAMETERS (valma_bike_and_walk) ###
 
 # Used when the model is run with --bike-and-walk-network: a GeoPackage
-# holding the walk and bike networks as layers "walk" and "bike" (and
-# "walk_connectors" / "bike_connectors" if `valma connect` was run on it).
+# holding the walk and bike networks as layers "walk" and "bike" (with
+# island connectors in them if `valma connect` was run on it).
 #
 # Per mode, then per command of valma_bike_and_walk (see its README); keys are
 # the command's options without their leading dashes. VALMA itself gives

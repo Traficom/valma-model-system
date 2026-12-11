@@ -59,8 +59,8 @@ class Settings:
         return self.pbf_path
 
     def _network_stem(self, mode: str, links_path: Path | str) -> str:
-        # Whether the connectors went in is in the graph's key, not its name:
-        # adding or dropping them rebuilds it.
+        # Which version of the layer it was built from is in the graph's key,
+        # not its name: adding or dropping connectors rebuilds it.
         stem = Path(links_path).stem.removesuffix("_links")
         if mode not in stem:
             stem = f"{stem}_{mode}"
