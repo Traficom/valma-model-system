@@ -302,7 +302,8 @@ class EmmeAssignmentModel(AssignmentModel):
         # For backward compatibility, to be removed in future versions
         ykr_attr_exists = (self.mod_scenario.network_field(
             "LINK", param.ykr_attr) is not None)
-        ykr_types = ["urban", "rural"] if ykr_attr_exists else ["unknown"]
+        ykr_types = ["urban", "rural", "unknown"]
+        nr_unknown_ykr_links = 0
         road_kms = pandas.concat(
             {ass_class: pandas.concat(
                     {ykr_type: pandas.DataFrame(
@@ -328,13 +329,14 @@ class EmmeAssignmentModel(AssignmentModel):
                     roadtype = "walkway"
                     linktime = link.length / 5
                 if ykr_attr_exists:
-                    match link[param.ykr_attr][0]:
+                    match link[param.ykr_attr][:1]:
                         case 'K':
                             ykr_type = "urban"
                         case 'M':
                             ykr_type = "rural"
                         case _:
                             ykr_type = "unknown"
+                            nr_unknown_ykr_links += 1
                 else:
                     ykr_type = "unknown"
                 for ass_class in ass_classes:
@@ -352,6 +354,11 @@ class EmmeAssignmentModel(AssignmentModel):
                     linklengths[param.railtypes[linktype]] += link.length
                 else:
                     linklengths[roadtype] += link.length / 2
+        if nr_unknown_ykr_links > 0:
+            log.warn(
+                f"{nr_unknown_ykr_links} links have no urban/rural "
+                + f"classification in {param.ykr_attr}, their vehicle "
+                + "kilometers are reported as 'unknown'")
         transit_kms = defaultdict(float)
         for ap in self.assignment_periods:
             for tc in ap.assignment_modes:
