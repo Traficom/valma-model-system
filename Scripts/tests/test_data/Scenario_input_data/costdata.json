@@ -33,7 +33,7 @@
         "electric_train": 316.7,
         "domestic_vessel": 208.8
     },
-    "car_shares": {
+    "car_km_shares": {
         "Uusimaa": {
             "bev": 0,
             "phev": 0

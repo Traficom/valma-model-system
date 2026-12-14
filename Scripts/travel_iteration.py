@@ -111,7 +111,7 @@ class ModelSystem:
                 model_area=model_area, municipality_calibration=municip_calib,
                 extra_dummies=extra_dummies,
                 car_dist_cost=self.car_dist_cost["icev"],
-                electric_car_share=cost_data["car_shares"],
+                electric_car_share=cost_data["car_km_shares"],
                 result_aggs=result_aggs
             ) for model_area in ["domestic"]}
 
