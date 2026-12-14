@@ -1,10 +1,12 @@
 # Base scenario: the settings every other scenario starts from.
+# These files are for running valma_bike_and_walk on its own; a VALMA model run
+# reads Scripts/parameters/bike_and_walk.py instead. From Scripts:
 #
-#   valma extract -c scenarios/base.toml           # OSM -> output/base/network.gpkg, layer bike
-#   valma assign  -c scenarios/base.toml           # -> output/base/
-#   valma assign  -c scenarios/base.toml --mode walk
-#   valma view    -c scenarios/base.toml --run output/
-#   valma assign  -c scenarios/base.toml --show-config   # what it would run with, and why
+#   valma extract -c valma_bike_and_walk/scenarios/base.toml     # OSM -> output/base/network.gpkg, layer bike
+#   valma assign  -c valma_bike_and_walk/scenarios/base.toml     # -> output/base/
+#   valma assign  -c valma_bike_and_walk/scenarios/base.toml --mode walk
+#   valma view    -c valma_bike_and_walk/scenarios/base.toml --run output/
+#   valma assign  -c valma_bike_and_walk/scenarios/base.toml --show-config   # what it would run with, and why
 #
 # A variant names this file and overrides only what differs:
 #
@@ -29,8 +31,8 @@ scenario = "base"                   # results go to <output_dir>/<scenario>/
 output_dir = "../../output"
 cache_dir = "../../.cache"
 
-# The network: one GeoPackage, a layer per mode ("bike", "walk"), and each
-# mode's island connectors beside it once `valma connect` has run. Written out
+# The network: one GeoPackage, a layer per mode ("bike", "walk"), with the
+# island connectors in each layer once `valma connect` has run. Written out
 # rather than with {scenario}, so variants extending this file route on the
 # base network unless they name a network of their own.
 links = "../../output/base/network.gpkg"

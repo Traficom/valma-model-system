@@ -1,240 +1,126 @@
-# Running this package inside EMME's Python
+# Running valma_bike_and_walk inside EMME's Python
 
-Notes from putting `valma_bike_and_walk` into the same interpreter as
-OpenPaths EMME, so the VALMA model system can call it in process instead of
-shelling out. Written 2026-11-04.
+VALMA calls this package in process, in OpenPaths EMME's own interpreter. This
+note covers what that needs, and the problems found while setting it up.
 
-## How it is delivered now (2026-12-10)
+## Why in process
 
-The package lives in `valma-model-system` itself, in
-`Scripts/valma_bike_and_walk`. `valma_travel.py` runs from `Scripts`, so the
-package is imported from there and is never pip-installed. VALMA-UI downloads
-`Scripts` and runs EMME's pip on `Scripts/requirements.txt`, which lists only
-what EMME lacks (numba, llvmlite, scipy, geopandas, pyogrio), each pinned
-exactly, plus EMME's own numpy, pandas, shapely and pyproj so nothing moves
-them. The pins matter: unpinned, pip took the newest scipy, which needs a
-newer numpy, and would have put numpy 2 and pandas 3 into the user's
-site-packages ahead of EMME's.
+VALMA needs walk and bike skims (time and distance) over multi-point zones,
+and a link assignment. Running the package in process avoids exchanging OMX
+files and finding a second interpreter. It also makes the overlay a numpy
+call on matrices that are already in memory.
 
-`Scripts/Pipfile` carries the same pins for CI and development, and the
-packages only needed to *prepare* link layers or to run this package's tests
-(osmium, truststore, networkx) as dev packages.
+This needs EMME 25: EMME 25.00.01 ships Python 3.11.9. EMME 23 ships Python
+3.7, which numba no longer supports.
 
-The sections below are the notes from getting it to run in EMME's Python, and
-still explain the traps; the venv recipe in them is for development machines.
+## How it is delivered
 
-## Why in process at all
+The package is in `Scripts/valma_bike_and_walk` and is never pip-installed.
+`valma_travel.py` runs from `Scripts`, so the package is imported from there.
 
-The integration with `valma-model-system` needs skims (time and distance),
-multi-centroid zones and a link assignment. Two ways to get them:
+VALMA-UI installs `Scripts/requirements.txt` with EMME's pip
+(`pip install --user -r requirements.txt`). The file lists only what EMME
+lacks, each pinned exactly:
 
-- **Subprocess** — VALMA shells out to the `valma` CLI in its own venv and the
-  two sides exchange OMX files. No dependency coupling whatsoever.
-- **In process** — VALMA imports this package. No file round trip, no
-  interpreter discovery, and `overlay()` becomes a numpy call on matrices
-  already in memory.
+- numba 0.68.1 and llvmlite 0.50.0;
+- scipy 1.16.3;
+- geopandas 1.0.1 and pyogrio 0.10.0.
 
-In process is only possible if EMME's Python can host this package's
-dependencies. EMME 23 ships Python 3.7, which cannot (this package needs
-3.10+, and numba dropped 3.7 in 2021). **EMME 25.00.01 ships Python 3.11.9 and
-can.**
+It also pins EMME's own numpy 1.26.2, pandas 2.0.2, shapely 2.0.1 and pyproj
+3.5.0, so nothing can move them. Every package has a prebuilt win_amd64 wheel,
+so no compiler is needed.
 
-## What EMME 25.00.01 already provides
+`Scripts/Pipfile` has the same pins for CI and development. Its dev packages
+(osmium, truststore, networkx, pytest) are only needed to build networks and
+run the tests, not for a model run. `osm.py` imports osmium only when a PBF is
+read, and a model run reads none.
 
-Checked against `EMME 25.00.01\Python311\Lib\site-packages`:
+**numpy must not move.** EMME's compiled modules are built against numpy
+1.26.2. Without pins, pip takes the newest scipy, which needs a newer numpy,
+and would install numpy 2 and pandas 3 ahead of EMME's.
 
-| package | EMME has | this package needs |
-|---|---|---|
-| numpy | 1.26.2 | >=1.24 |
-| pandas | 2.0.2 | >=2.0 |
-| shapely | 2.0.1 | >=2.0 |
-| pyproj | 3.5.0 | >=3.5 |
-| openmatrix | 0.3.5.0 | >=0.3 |
-| tables | 3.8.0 | (openmatrix) |
-| fiona | 1.9.4.post1 | (geopandas backend) |
-| packaging | 23.1 | — |
+**pyogrio matters for speed.** Without it, geopandas falls back to EMME's
+fiona, which took 21 minutes to read the 4.3 million walk links. pyogrio
+brings its own GDAL (3.9.1, beside fiona's 3.6.4). The two have run in one
+process with EMME without trouble.
 
-Missing, and needing installation for a VALMA run: `geopandas`, `pyogrio`,
-`numba`, `llvmlite` and `scipy`, nothing else. All but geopandas are compiled
-win_amd64 wheels, about 107 MB together.
+## A development venv
 
-That is the run-time set since 2026-12-10, when the dependencies were trimmed
-to what a run on *prepared* link layers imports. Making those layers needs
-`osmium` (reading the `.osm.pbf`) and `truststore` (the elevation download)
-and happens on a development machine, not in EMME. `osm.py` imports osmium
-only when a PBF is read, so the package imports without it; VALMA's settings
-name no `area` or `bbox`, so no PBF is touched. `openpyxl` and `xlrd` were
-dropped outright: nothing imported them. `rasterio` is only needed to read
-cached elevation tiles.
-
-Checked by installing into a fresh `--system-site-packages` venv on EMME
-25.00.01 with `PYTHONNOUSERSITE=1` (pip installed exactly the five above), then
-calling `valma.skims` and `valma.assign` on the national walk and bike layers
-with osmium, openpyxl, xlrd, truststore, rasterio and pyarrow blocked from
-import.
-
-**numpy must not move.** EMME's compiled modules are built against 1.26.2.
-A resolution pinned to it succeeds and — contrary to first expectations —
-still picks up numba 0.68.1, the same version this project develops against.
-Every package in the resolved set has a prebuilt win_amd64 wheel, so no
-compiler is needed.
-
-## Install recipe
-
-A venv built from EMME's interpreter with `--system-site-packages`, so `inro`
-and EMME's own packages stay visible and nothing under `Program Files` is
-written. Removing the venv is a complete undo.
+A venv built from EMME's interpreter with `--system-site-packages` keeps
+`inro` and EMME's packages visible, and writes nothing under
+`Program Files`. Deleting the venv undoes it completely.
 
 ```powershell
 $EMME = "C:\Program Files\Bentley\OpenPaths\EMME 25.00.01\Python311\python.exe"
-$PY   = "C:\valma-bw\venv\Scripts\python.exe"
-
 & $EMME -m venv --system-site-packages C:\valma-bw\venv
+$PY = "C:\valma-bw\venv\Scripts\python.exe"
+
+& $PY -m pip install --dry-run -r Scripts\requirements.txt   # nothing should move numpy
+& $PY -m pip install --ignore-installed -r Scripts\requirements.txt
+& $PY -I -c "import numba, scipy, geopandas, pyogrio"         # -I: per-user folder left out
 ```
 
-Constraints — everything EMME ships, pinned so pip cannot move it:
+Run VALMA from `Scripts` with `$PY`. Do not pip-install `valma_bike_and_walk`
+into the venv. An installed or editable copy, such as one left from the old
+standalone repository, shadows `Scripts/valma_bike_and_walk` when Python
+starts outside `Scripts`.
 
-```
-numpy==1.26.2
-pandas==2.0.2
-shapely==2.0.1
-pyproj==3.5.0
-openmatrix==0.3.5.0
-tables==3.8.0
-fiona==1.9.4.post1
-packaging==23.1
-```
+### The per-user folder
 
-Then install, and check the dry run first — nothing should want to move numpy,
-and nothing should need building:
+EMME and any `--system-site-packages` venv read
+`%APPDATA%\Python\Python311\site-packages` **before** EMME's own packages.
+VALMA-UI installs there, and every Python 3.11 on the machine shares the
+folder. Whatever is in it wins over EMME's copy, at whatever version it has.
+In one case (2026-11-05), shapely 2.1.0 and pyproj 3.7.1 in the folder
+shadowed EMME's 2.0.1 and 3.5.0.
 
-```powershell
-& $PY -m pip install --dry-run -c emme25-constraints.txt C:\valma-bw\valma_bike_and_walk
-& $PY -m pip install           -c emme25-constraints.txt C:\valma-bw\valma_bike_and_walk
-```
+Either install everything the package needs into the venv at EMME's versions
+(`--ignore-installed`, as above), or set `PYTHONNOUSERSITE=1` for the run.
 
-Do **not** use `pip install --user`: EMME puts
-`AppData\Roaming\Python\Python311\site-packages` first on `sys.path`, and it is
-shared with any other Python 3.11 on the machine.
-
-**The per-user folder is on the venv's path too, ahead of EMME's packages.** A
-`--system-site-packages` venv reads the venv first, then
-`AppData\Roaming\Python\Python311\site-packages`, then EMME's. Anything the venv
-lacks is taken from the per-user folder if it is there, whatever version it
-holds, and that folder differs per Windows user and per machine. Found
-2026-11-05: geopandas, openpyxl and et_xmlfile came only from there, and its
-shapely 2.1.0 and pyproj 3.7.1 shadowed EMME's 2.0.1 and 3.5.0. So give the
-venv everything the package imports, at EMME's versions where EMME has them:
-
-```powershell
-& $PY -m pip install --no-deps --ignore-installed `
-    geopandas==1.0.1 pyogrio==0.10.0 shapely==2.0.1 pyproj==3.5.0
-```
-
-Setting `PYTHONNOUSERSITE=1` for the model run is the other way round this: it
-leaves the per-user folder off the path altogether, so EMME's own shapely and
-pyproj are the ones imported.
-
-pyogrio is what makes reading a national link layer take a minute: without it
-geopandas falls back to EMME's fiona, which reads row by row and took 21
-minutes for the 4.3 million walk links. It carries its own GDAL (3.9.1, beside
-fiona's 3.6.4); the two have run in one process with EMME throughout testing
-without trouble. `--no-deps` keeps it from moving EMME's numpy or `packaging`.
-
-`--ignore-installed` makes pip install into the venv even though it can see a
-copy elsewhere. Check with `& $PY -I -c "import valma_bike_and_walk.valma"`:
-`-I` leaves the per-user folder out, so it fails if anything still comes from
-there.
-
-For development, `& $PY -m pip install --no-deps -e C:\valma-bw\valma_bike_and_walk`
-makes the venv follow the working copy instead of a snapshot.
-
-## Known traps
+### Other traps
 
 - **`pip install pytest` moves `packaging`.** pytest 9 wants a newer
-  `packaging` than EMME's 23.1 and will shadow it in the venv. Harmless in
-  itself (pure Python), but pin `packaging==23.1` and use `pytest<9` if you
-  want the venv to mirror production exactly.
-- **`pyproj` and `shapely` belong in the venv, at EMME's versions.** Removing
-  the venv's copies so EMME's are used looks tidier, but it lets the per-user
-  folder's copies win instead (see above). Install `geopandas` with
-  `--no-deps`, and `pyogrio` explicitly, so nothing pulls in newer numpy or
-  `packaging` along the way.
-- **numpy 1 vs 2 differences are invisible on a developer machine.** See
-  below; this cost a day.
+  `packaging` than EMME's 23.1. This is harmless, but pin `packaging==23.1` and
+  `pytest<9` if the venv should match production exactly.
+- **The emmebank is locked while a test holds it.**
+  `tests/emme_only/test_assignment.py` opens the EMME project when it is
+  imported, so another process cannot open the same project at the same time.
 
-## numpy 1 is the deployment target, and CI does not test it
+## numpy 1 on Windows
 
-This package has no CI, and developers run numpy 2. EMME runs numpy 1.26.2,
-and the two differ in ways that are silent until they are not.
+The model runs numpy 1.26.2. numpy 1 and 2 differ in ways that tests on numpy 2
+cannot catch.
 
-One such bug was found and fixed in `network._hilbert_keys`: the expression
-`s * s * ((3 * rx) ^ ry)`, with `rx`/`ry` boolean arrays, takes the platform's
-default integer width for `3 * rx`. That is **int32 on Windows under numpy 1**
-and int64 under numpy 2 (NEP 50). At `_HILBERT_BITS = 16` the first level
-computes `32768 * 32768 * 3 = 3,221,225,472`, past int32, so it wrapped and
-scrambled the node ordering — producing `Node index out of range` errors,
-halved route distances, and a Hilbert curve whose consecutive points were 63
-cells apart instead of 1. The fix casts to int64 explicitly.
+In `network._hilbert_keys`, the expression `s * s * ((3 * rx) ^ ry)`, with
+boolean `rx` and `ry`, took the platform's default integer width. That is
+int32 on Windows under numpy 1, and int64 under numpy 2 (NEP 50). At 16 bits,
+`32768 * 32768 * 3` overflowed int32 and scrambled the node order. The
+symptoms were `Node index out of range` errors and halved route distances.
 
-Note that **no test running on numpy 2 can catch this class of bug.** The
-oracle test added alongside the fix (`test_hilbert_keys_match_an_arbitrary_precision_reference`)
-compares against pure-Python integers and is worth having, but it passes with
-the broken line on numpy 2. The only real guard is running the suite against
-numpy 1.26 — worth a CI job pinning it.
+The fix casts to int64. `test_hilbert_keys_match_an_arbitrary_precision_reference`
+checks the result against Python integers. CI runs on Windows with the
+Pipfile's numpy 1.26.2, so this class of bug is now tested.
 
-Expected suite result on either numpy, as of this commit: **553 passed, 2
-failed**. The two failures are in `test_elevation.py`
-(`test_steep_profile_changes_next_to_structures_are_removed` and
-`test_a_steep_but_believable_hill_is_untouched`), pre-existing on the
-`routing-signal-fixes` branch and unrelated to deployment.
+## fiona and proj.db
 
-## Resolved: fiona cannot find proj.db
-
-`python -m tests.emme_only.test_assignment` from `valma-model-system` failed at
-the very end, writing its result GeoPackage:
+`Scripts/datahandling/resultdata.py` sets `PROJ_DATA` to fiona's bundled PROJ
+data before importing fiona. It used to build that path from
+`sys.exec_prefix`. In a `--system-site-packages` venv, `sys.exec_prefix` is
+the venv, while fiona is EMME's copy. The path did not exist, and writing a
+GeoPackage failed:
 
 ```
 fiona.errors.CRSError: The EPSG code is unknown.
 PROJ: proj_create_from_database: Cannot find proj.db
 ```
 
-**Cause: `valma-model-system` itself, not the venv's packages.**
-`Scripts/datahandling/resultdata.py` sets, before importing fiona:
+`resultdata.py` now finds fiona without importing it:
 
 ```python
-os.environ["PROJ_DATA"] = (sys.exec_prefix
-                           + "\\Lib\\site-packages\\fiona\\proj_data")
-```
-
-That assumes fiona lives under `sys.exec_prefix`. In EMME's own interpreter it
-does. In a `--system-site-packages` venv, `sys.exec_prefix` is the venv
-(`C:\valma-bw\venv`) while fiona is still EMME's copy, so `PROJ_DATA` points
-at a directory that does not exist. `PROJ_DATA` outranks both fiona's bundled
-data and `PROJ_LIB`, so PROJ finds nothing.
-
-Verified 2026-11-04: the same line, then a fiona GPKG write with EPSG:3067,
-succeeds under `$EMME` and fails under `$PY` with exactly the error above. A
-plain fiona write *without* that line succeeds in both, with or without the
-machine-wide `PROJ_LIB` (see below) set. The earlier control experiment
-(`from_epsg(3067)` alone) passes in both, so it could not tell them apart.
-
-**Fix (in `valma-model-system`):** find fiona's real location without importing
-it:
-
-```python
-import importlib.util
 _fiona = importlib.util.find_spec("fiona")
-os.environ["PROJ_DATA"] = os.path.join(
-    os.path.dirname(_fiona.origin), "proj_data")
+os.environ["PROJ_DATA"] = os.path.join(os.path.dirname(_fiona.origin), "proj_data")
 ```
 
-It still overrides on purpose, which matters for the next point.
-
-**Unrelated machine setting worth knowing about:** PostgreSQL 15/PostGIS sets
-the machine-wide variables `PROJ_LIB` (to
-`C:\Program Files\PostgreSQL\15\share\contrib\postgis-3.3\proj`) and
-`GDAL_DATA` (to PostgreSQL's `gdal-data`). Every Python on the machine
-inherits them. They did not cause this failure, but a different PROJ/GDAL
-version's data can break things in subtle ways. That is a good reason to keep
-setting `PROJ_DATA` explicitly rather than drop the line.
+It still overrides `PROJ_DATA` on purpose. PostgreSQL with PostGIS sets a
+machine-wide `PROJ_LIB` and `GDAL_DATA`, which every Python inherits. Data
+from another PROJ or GDAL version can break things in subtle ways.

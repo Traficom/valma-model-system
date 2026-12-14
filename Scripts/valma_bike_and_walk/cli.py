@@ -1996,8 +1996,8 @@ def build_parser() -> argparse.ArgumentParser:
             "step is skipped when its settings, its input files and the pipeline "
             "files it reads are as they were. traffic is skipped when no volumes "
             "are configured, overlay when no baseline matrix is, assign when no "
-            "demand is. A link layer edited by hand re-runs connect, matrix, "
-            "overlay and assign, never extract, which would overwrite the edit."
+            "demand is. A link layer edited by hand re-runs matrix, overlay and "
+            "assign, never extract, which would overwrite the edit."
         ),
     )
     pipeline.add_argument(

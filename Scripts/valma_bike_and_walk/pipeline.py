@@ -25,8 +25,8 @@ changed then runs nothing, however many steps rewrote the file.
 
 A link layer edited by hand after the pipeline wrote it -- a speed override
 typed in QGIS -- is a new input for the steps that read it *after* its last
-writer (matrix and assign), so they run again. The steps before are not rerun:
-extract would overwrite the edit.
+writer (matrix, and so overlay and assign), so they run again. The steps
+before are not rerun: extract would overwrite the edit.
 
 A step also runs when one of its outputs is missing, and every step after one
 that ran sees its new output and runs too.
