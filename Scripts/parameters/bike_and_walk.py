@@ -17,7 +17,7 @@ _routing = {
     # Longest trip routed, minutes. Pairs farther apart keep EMME's LOS.
     "max_minutes": 90.0,
     # Weighted points each zone's trips start and end at, inside its polygon
-    "points_per_zone": 8,
+    "points_per_zone": 1,
 }
 
 bike_and_walk = {

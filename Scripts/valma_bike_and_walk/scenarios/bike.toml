@@ -17,14 +17,14 @@ pbf = "../../data/finland-highways.osm.pbf"
 
 [matrix]
 max_minutes = 90.0
-points_per_zone = 8
+points_per_zone = 1
 zones = "../../data/2023_zonedata--dev-template.gpkg"
 id-column = "input_zone_id"
 
 [assign]
 gpkg = true                             # link volumes drawn on the link layer
 max_minutes = 90.0
-points_per_zone = 8
+points_per_zone = 1
 zones = "../../data/2023_zonedata--dev-template.gpkg"
 id-column = "input_zone_id"
 
