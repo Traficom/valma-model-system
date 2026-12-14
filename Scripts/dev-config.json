@@ -14,6 +14,7 @@
     "COST_DATA_FILE": "",
     "TRADE_DEMAND_FILE": "",
     "LONG_DIST_DEMAND_FORECAST": "base",
+    "RESULT_AGGS": ["municipality", "county", "submodel"],
     "ITERATIONS": 15,
     "LOGISTICS_ITERATIONS": 0,
     "MAX_GAP": 1.0,

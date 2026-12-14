@@ -2,7 +2,7 @@ import threading
 import multiprocessing
 import json
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Set, Union, Iterable, Optional, cast
+from typing import Any, Callable, Dict, List, Set, Union, Iterable, Optional, Sequence, cast
 import numpy # type: ignore
 import pandas
 import random
@@ -74,7 +74,8 @@ class ModelSystem:
                  mode_dest_calibration_path: Optional[str] = None,
                  municipality_calibration_path: Optional[str] = None,
                  long_dist_matrices_path: Optional[Path] = None,
-                 freight_matrices_path: Optional[Path] = None):
+                 freight_matrices_path: Optional[Path] = None,
+                 result_aggs: Sequence[str] = ()):
         self.ass_model = cast(Union[MockAssignmentModel,EmmeAssignmentModel], assignment_model) #type checker hint
         self.zone_numbers: numpy.ndarray = self.ass_model.zone_numbers
 
@@ -110,7 +111,8 @@ class ModelSystem:
                 model_area=model_area, municipality_calibration=municip_calib,
                 extra_dummies=extra_dummies,
                 car_dist_cost=self.car_dist_cost["icev"],
-                electric_car_share=cost_data["car_shares"]
+                electric_car_share=cost_data["car_shares"],
+                result_aggs=result_aggs
             ) for model_area in ["domestic"]}
 
         # Output data
