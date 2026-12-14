@@ -310,7 +310,8 @@ if __name__ == "__main__":
         type=str,
         help=("GeoPackage with the walk and bike networks as layers 'walk' "
               + "and 'bike', for valma_bike_and_walk. If given, walk and bike "
-              + "LOS and link volumes come from it instead of EMME.")),
+              + "LOS and link volumes come from it instead of EMME. "
+              + "Empty: not used.")),
     parser.add_argument(
         "--cost-data-file",
         type=str,

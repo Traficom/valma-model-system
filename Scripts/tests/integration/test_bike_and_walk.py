@@ -9,6 +9,7 @@ from unittest import mock
 
 import numpy
 
+import utils.config
 import utils.log as log
 from travel_iteration import ModelSystem
 from assignment.mock_assignment import MockAssignmentModel
@@ -72,6 +73,22 @@ class BikeAndWalkTest(unittest.TestCase):
                 bike_and_walk_network=NETWORK)
         check.assert_called_once_with(model._bike_and_walk)
         return model, ass_model
+
+    def test_an_empty_network_leaves_valma_bike_and_walk_out(self):
+        # dev-config.json's template has "BIKE_AND_WALK_NETWORK": "".
+        self.assertEqual(
+            utils.config.read_from_file()["BIKE_AND_WALK_NETWORK"], "")
+        log.initialize(Config())
+        for network in ("", "  ", None):
+            with self.subTest(network=network), \
+                    mock.patch.object(bike_and_walk, "check_network") as check:
+                model = ModelSystem(
+                    ZONEDATA_PATH, COSTDATA_PATH, BASE_MATRICES_PATH,
+                    RESULTS_PATH, mock_assignment_model(), "uusimaa",
+                    MODE_DEST_CALIBRATION_FILE, MUNICIPALITY_CALIBRATION_FILE,
+                    bike_and_walk_network=network)
+                self.assertIsNone(model._bike_and_walk)
+                check.assert_not_called()
 
     def test_walk_and_bike_los_come_from_valma_bike_and_walk(self):
         with mock.patch.object(bike_and_walk, "skims",

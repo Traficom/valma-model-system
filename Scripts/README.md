@@ -124,8 +124,9 @@ If specified, take freight demand matrices from path.
 
 Optional. A GeoPackage with the walk and bike networks as layers `walk` and `bike`,
 as `valma_bike_and_walk` prepares them (see [its README](valma_bike_and_walk/README.md)).
-If specified, walk and bike LOS come from routing on these networks wherever they reach,
+If set to a path, walk and bike LOS come from routing on these networks wherever they reach,
 and walk and bike demand is assigned on them at the end of the run.
+Empty (`""`, the default) leaves `valma_bike_and_walk` out and runs as before.
 Their settings are in [parameters/bike_and_walk.py](parameters/bike_and_walk.py).
 Needs the packages in `requirements.txt`.
 

@@ -89,7 +89,7 @@ class ModelSystem:
         "bike", for valma_bike_and_walk (settings in
         parameters/bike_and_walk.py). If given, walk and bike LOS come from
         it wherever it routes, and walk and bike demand is assigned with it
-        at the end.
+        at the end. None or an empty string leaves it out.
     """
 
     def __init__(self,
@@ -154,10 +154,12 @@ class ModelSystem:
             results_path / LOS_MATRIX_FOLDER / subfolder)
 
         # Walk and bike LOS and link volumes from valma_bike_and_walk.
-        # Imported only when used: see _import_bike_and_walk.
+        # Imported only when used: see _import_bike_and_walk. An empty
+        # value, as in dev-config.json's template, means not used.
         self._bike_and_walk = None
         self._bike_and_walk_los: Dict[str, Dict[str, Dict[str, numpy.ndarray]]] = {}
-        if bike_and_walk_network is not None:
+        if (bike_and_walk_network is not None
+                and str(bike_and_walk_network).strip()):
             bike_and_walk = _import_bike_and_walk()
             self._bike_and_walk = bike_and_walk.Setup(
                 network_file=Path(bike_and_walk_network),
