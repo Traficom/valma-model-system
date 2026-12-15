@@ -100,9 +100,9 @@ class ModelSystem:
         GeoPackage of zone polygons, with a `submodel` column naming each
         one's zone, to route walk and bike between. None or an empty
         string routes between EMME's centroids instead, one network node
-        per zone: intrazonal times and distances come out as 0, and the
-        distances are taken from zone data, as without valma_bike_and_walk. Needed with MockAssignmentModel, which has
-        no centroids.
+        per zone, keeping EMME's intrazonal times and distances, as
+        without valma_bike_and_walk. Needed with MockAssignmentModel,
+        which has no centroids.
     """
 
     def __init__(self,

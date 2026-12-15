@@ -4,8 +4,8 @@ On the test network in tests/test_data/bike_and_walk: a thin cut of the
 OpenStreetMap walk and bike layers, the streets around the middle of every
 test zone in Finland, and the whole of the neighbours 3000 and 3003 (see the README
 there). Between zone polygons we route within every zone, and between those
-two; between EMME's centroids only between those two, with each zone's own
-trips at 0. Every other cell must keep the assignment model's own LOS. The
+two; between EMME's centroids only between those two, each zone's own trips
+keeping the model's LOS. Every other cell must keep the assignment model's own LOS. The
 values are not meant to be plausible -- the streets between zones are gone --
 only to be ours.
 
@@ -174,18 +174,10 @@ class RoutedBikeAndWalkTest(unittest.TestCase):
                         if mtx_type == "dist":
                             self.assertGreater(ours[a, b], 0.3)
                             self.assertLess(ours[a, b], 3.0)
-                        # ... a zone's own trips at 0, for the demand model
-                        # to take distances from zone data, where the
-                        # centroid reached the network ...
-                        diagonal = numpy.diagonal(ours)
-                        self.assertEqual(diagonal[a], 0.0)
-                        self.assertEqual(diagonal[b], 0.0)
-                        self.assertTrue(numpy.all(
-                            (diagonal == 0.0)
-                            | (diagonal == numpy.diagonal(base))))
-                        # ... and the model's own everywhere else.
-                        off = ~between & ~numpy.eye(len(index), dtype=bool)
-                        numpy.testing.assert_array_equal(ours[off], base[off])
+                        # ... and the model's own everywhere else, a zone's
+                        # own trips included, as without valma_bike_and_walk.
+                        numpy.testing.assert_array_equal(
+                            ours[~between], base[~between])
 
 
 if __name__ == "__main__":

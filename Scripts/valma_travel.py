@@ -319,8 +319,8 @@ if __name__ == "__main__":
         help=("GeoPackage of zone polygons, with a --submodel column naming "
               + "their zones, for valma_bike_and_walk to route between, "
               + "giving every zone a routed intrazonal distance. Empty: route "
-              + "between EMME's centroids, and leave intrazonal distances "
-              + "to zone data. Needed with --do-not-use-emme.")),
+              + "between EMME's centroids, keeping EMME's intrazonal times "
+              + "and distances. Needed with --do-not-use-emme.")),
     parser.add_argument(
         "--cost-data-file",
         type=str,

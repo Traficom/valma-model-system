@@ -106,18 +106,21 @@ def centroid_setup(setup, tmp_path):
     return dataclasses.replace(setup, zones_file=None, centroids_file=centroids)
 
 
-def test_skims_between_centroids_leave_intrazonal_trips_at_zero(centroid_setup):
+def test_skims_between_centroids_keep_emmes_intrazonal_trips(centroid_setup):
     time, dist = baseline(999.0), baseline(888.0)
+    # A diagonal of EMME's own, to see that it stays.
+    np.fill_diagonal(time, [7.0, 8.0, 9.0])
+    np.fill_diagonal(dist, [0.5, 0.6, 0.7])
     result = valma.skims(
         centroid_setup, ZONES, {"time": {"walk": time}, "dist": {"walk": dist}}
     )
 
     for kind, base in (("time", time), ("dist", dist)):
         matrix = result[kind]["walk"]
-        # Between the two centroids, routed; a zone's own trips 0, as EMME
-        # leaves them, for VALMA to take from zone data.
+        # Between the two centroids, routed; a zone's own trips EMME's, as
+        # without this package, not the 0 of a node to itself.
         assert 0 < matrix[0, 1] < 100 and 0 < matrix[1, 0] < 100
-        np.testing.assert_array_equal(np.diag(matrix), 0.0)
+        np.testing.assert_array_equal(np.diag(matrix), np.diag(base))
         np.testing.assert_array_equal(matrix[2], base[2])
         np.testing.assert_array_equal(matrix[:, 2], base[:, 2])
     # About 290 m between the two centroids.

@@ -8,9 +8,10 @@ VALMA makes two calls, and everything else stays on this side:
   routed a pair, and EMME's are kept everywhere else -- external zones, zones
   that did not snap, pairs beyond the cutoff -- so VALMA gets back complete
   matrices in its own zone order and units (minutes, km). Routed between
-  EMME's centroids (the default), a zone's own trips come out as 0, and
-  VALMA takes their distances from zone data, as without this package; routed between zone polygons (``--bike-and-walk-zones``), every
-  zone gets an intrazonal distance as well.
+  EMME's centroids (the default), the diagonal is EMME's too, so intrazonal
+  trips are as without this package; routed between zone polygons
+  (``--bike-and-walk-zones``), every zone gets a routed intrazonal time and
+  distance as well.
 - :func:`assign` once, at the end of the run, on the demand files VALMA has
   just written. It writes one volumes GeoPackage per mode, a column per
   period, and returns where they went and the person-km each period loaded.
@@ -69,9 +70,9 @@ class Setup:
 
     Exactly one of ``centroids_file`` and ``zones_file`` says what is routed
     between. With centroids, as VALMA writes them from EMME, every trip runs
-    from one network node per zone to another, and a zone's own trips come
-    out as zero. With zone polygons, each zone's trips are
-    spread over access points inside it and its own trips have a length.
+    from one network node per zone to another, and a zone's own trips keep
+    EMME's LOS. With zone polygons, each zone's trips are spread over access
+    points inside it and its own trips have a routed length.
     """
 
     network_file: Path
@@ -261,7 +262,8 @@ def skims(
 
     Distances are measured along the route the time chose, so the two describe
     one journey. Cells keep the baseline where we have no finite value, or one
-    beyond the overlay options' ``max_minutes`` / ``max_km``.
+    beyond the overlay options' ``max_minutes`` / ``max_km``. Routed between
+    centroids (``setup.centroids_file``), the diagonal keeps the baseline too.
     """
     zone_numbers = np.asarray(zone_numbers)
     square = (zone_numbers.size, zone_numbers.size)
@@ -286,6 +288,12 @@ def skims(
             matrix, replaced = overlay(
                 zone_numbers, base, model_ids, model, cutoff=cutoffs[kind]
             )
+            if setup.centroids_file is not None:
+                # Between centroids, a zone's own trips are routed from its
+                # node to itself: 0, which says nothing. EMME's stand.
+                diagonal = np.diagonal(matrix) != np.diagonal(base)
+                replaced -= int(diagonal.sum())
+                np.fill_diagonal(matrix, np.diagonal(base))
             logger.info(
                 "%s %s: %d of %d cells (%.1f %%) from valma_bike_and_walk",
                 mode, kind, replaced, matrix.size, 100.0 * replaced / matrix.size,

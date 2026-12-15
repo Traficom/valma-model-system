@@ -621,12 +621,11 @@ What is routed between depends on `--bike-and-walk-zones` (`BIKE_AND_WALK_ZONES`
   centroids of its EMME scenario to `bike_and_walk/emme_centroids.csv`
   (`zone_number`, `x`, `y`, EPSG:3067) and routes with `--centroids`. Each
   trip runs from the network node nearest one centroid to the node nearest
-  another, and getting to that node is free. Intrazonal times and distances
-  come out as 0, and VALMA takes the distances from zone data, as it does
-  without this package. Intrazonal demand is not assigned. A
-  zone whose centroid is more than `max_snap_distance` (1000 m) from the
-  network keeps EMME's LOS. A mock run (`--do-not-use-emme`) has no centroids
-  and needs the zones.
+  another, and getting to that node is free. A zone's own trips keep EMME's
+  times and distances, so intrazonal trips are as without this package, and
+  intrazonal demand is not assigned. A zone whose centroid is more than
+  `max_snap_distance` (1000 m) from the network keeps EMME's LOS. A mock run
+  (`--do-not-use-emme`) has no centroids and needs the zones.
 - **A GeoPackage of zone polygons**, with a column named after the submodel
   naming each one's zone (such as VALMA's zone data file): routed with
   `--zones`, from `points_per_zone` access points inside each zone. Every zone
@@ -675,8 +674,7 @@ volumes["bike"].kilometres  # person-km per period
   does. Set the cutoffs to cover the model's distance bounds (walk 10 km, bike
   20 km of beeline, plus detours), or longer trips will mix the two sources.
 - VALMA keeps a positive walk and bike distance diagonal, and takes a zero one
-  from zone data. So intrazonal distances are ours with zone polygons, and zone
-  data's between centroids.
+  from zone data. So with zone polygons the intrazonal distances are ours.
 
 To run käpy inside EMME's Python, see
 [docs/emme-deployment.md](docs/emme-deployment.md).

@@ -135,8 +135,7 @@ Needs the packages in `requirements.txt`.
 Optional, used with `BIKE_AND_WALK_NETWORK`. What walk and bike are routed between:
 
 - Empty (`""`, the default): EMME's zone centroids, one network node per zone.
-  Intrazonal times and distances come out as 0, and the distances are then
-  taken from zone data, as without `valma_bike_and_walk`.
+  Intrazonal times and distances are EMME's, as without `valma_bike_and_walk`.
 - A GeoPackage of zone polygons with a column named after the submodel, such as
   the zone data file: access points inside each zone (`points_per_zone`), and
   routed intrazonal times and distances. Needed with `DO_NOT_USE_EMME`, which
