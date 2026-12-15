@@ -74,8 +74,6 @@ class FreightModelTest(unittest.TestCase):
         trade_demand, foreign_purposes, fin_borders = self.run_trade_route_choice(
             zonedata, resultdata, costdata, impedance)
         for ass_class in list(impedance):
-            for mtx_type, mtx in impedance[ass_class].items():
-                impedance[ass_class][mtx_type] = mtx[:zonedata.nr_zones, :zonedata.nr_zones]
             if ass_class in param.freight_modes:
                 impedance[ass_class]["dist"] = sum(
                     mtx for key, mtx in impedance[ass_class].items()
@@ -85,47 +83,32 @@ class FreightModelTest(unittest.TestCase):
             PARAMETERS_PATH / "domestic", zonedata, resultdata, costdata["freight"])
         self.assertEqual(len(commodities), 2)
 
-        total_demand = {mode : numpy.zeros_like(impedance["truck"]["cost"])
+        nr_zones = zonedata.all_zone_numbers.size
+        total_demand = {mode : numpy.zeros((nr_zones, nr_zones), dtype="float32")
                         for mode in param.truck_classes}
         iterations = 1
 
         # Run test domestic demand model
         for commodity in commodities.values():
-            demand = commodity.calc_traffic(impedance)
-            demand_trade = commodity.calc_trade_mode_share(demand, trade_demand, fin_borders)
+            tons, vehicles = commodity.calc_traffic(impedance, trade_demand, fin_borders)
             costs = commodity.calc_costs(impedance)
-            self._assert_calc_demand_results(demand, costs)
-            
+            self._assert_calc_demand_results(tons, costs)
+
             # Calculate test vehicles
             aux_demand = {
                 mode: numpy.ones_like(impedance["truck"]["cost"])
-                for mode in demand if mode != "truck"
+                for mode in tons if mode != "truck"
             }
-            ton_demand = demand["truck"] + sum(aux_demand.values())
-            vehicles = {
-                model_type: {mode : numpy.zeros_like(impedance["truck"]["cost"])
-                             for mode in param.truck_classes}
-                for model_type in ("domestic", "foreign")
-            }
-            for mode in commodity.truck_fleet:
-                ass_class = param.truck_fleet[mode]
-                vehicles["domestic"][ass_class] += commodity.calc_vehicles(ton_demand, mode)
-                for foreign_purpose in demand_trade:
-                    vehicles["foreign"][ass_class] += foreign_purposes[foreign_purpose].calc_vehicles(
-                        demand_trade[foreign_purpose]["truck"], mode)
-                total_demand[ass_class] += vehicles["domestic"][ass_class] + vehicles["foreign"][ass_class]
             self._assert_calc_vehicle_results(vehicles, commodity.name)
-            commodity.write_summary(demand, aux_demand, impedance)
-            commodity.write_zone_summary(demand)
-            write_domestic_leg_summary(demand_trade, impedance, resultdata)
+            commodity.write_summary(tons, aux_demand, impedance)
             
             # Calculate test logistics demand
             if commodity.route_params and iterations > 0:
                 demand_truck, per_route = commodity.run_logistics_module(
-                    demand["truck"], impedance, iterations)
+                    tons["truck"], impedance, iterations)
                 self.assertTrue(numpy.isfinite(demand_truck).all())
                 self.assertTrue((demand_truck >= 0).all())
-                self.assertTrue(demand_truck.shape == (zonedata.nr_zones, zonedata.nr_zones))
+                self.assertTrue(demand_truck.shape == (nr_zones, nr_zones))
 
                 detour_total = numpy.sum(per_route[:-1])
                 direct_total = per_route[-1]
@@ -182,19 +165,11 @@ class FreightModelTest(unittest.TestCase):
                 self.assertTrue(numpy.isfinite(costs[mode]["cost"]).any())
 
     def _assert_calc_vehicle_results(self, vehicles, purpose_name):
-        dom_vehicles = vehicles["domestic"]
-        for_vehicles = vehicles["foreign"] 
         if purpose_name == "kemlaa":
-            self.assertAlmostEqual(numpy.sum(dom_vehicles["truck"]), 1.9982584, places=3)
-            self.assertAlmostEqual(numpy.sum(for_vehicles["truck"]), 0.0478322, places=3)
-            self.assertAlmostEqual(numpy.sum(dom_vehicles["semi_trailer"]), 0.95852494, places=3)
-            self.assertAlmostEqual(numpy.sum(for_vehicles["semi_trailer"]), 0.067302875, places=3)
-            self.assertAlmostEqual(numpy.sum(dom_vehicles["trailer_truck"]), 1.0467067, places=3)
-            self.assertAlmostEqual(numpy.sum(for_vehicles["trailer_truck"]), 0.018221792, places=3)
+            self.assertAlmostEqual(numpy.sum(vehicles["truck"]), 1.7892411, places=3)
+            self.assertAlmostEqual(numpy.sum(vehicles["semi_trailer"]), 0.9026222, places=3)
+            self.assertAlmostEqual(numpy.sum(vehicles["trailer_truck"]), 0.93038845, places=3)
         elif purpose_name == "kummuo":
-            self.assertAlmostEqual(numpy.sum(dom_vehicles["truck"]), 2.37663, places=3)
-            self.assertAlmostEqual(numpy.sum(for_vehicles["truck"]), 0.0478322, places=3)
-            self.assertAlmostEqual(numpy.sum(dom_vehicles["semi_trailer"]), 1.1400224, places=3)
-            self.assertAlmostEqual(numpy.sum(for_vehicles["semi_trailer"]), 0.067302875, places=3)
-            self.assertAlmostEqual(numpy.sum(dom_vehicles["trailer_truck"]), 1.2449015, places=3)
-            self.assertAlmostEqual(numpy.sum(for_vehicles["trailer_truck"]), 0.018221792, places=3)
+            self.assertAlmostEqual(numpy.sum(vehicles["truck"]), 2.167613, places=3)
+            self.assertAlmostEqual(numpy.sum(vehicles["semi_trailer"]), 1.0841198, places=3)
+            self.assertAlmostEqual(numpy.sum(vehicles["trailer_truck"]), 1.1285832, places=3)
