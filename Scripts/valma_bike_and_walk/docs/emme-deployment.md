@@ -5,8 +5,8 @@ note covers what that needs, and the problems found while setting it up.
 
 ## Why in process
 
-VALMA needs walk and bike skims (time and distance) over multi-point zones,
-and a link assignment. Running the package in process avoids exchanging OMX
+VALMA needs walk and bike skims (time and distance) between EMME's centroids
+or over multi-point zones, and a link assignment. Running the package in process avoids exchanging OMX
 files and finding a second interpreter. It also makes the overlay a numpy
 call on matrices that are already in memory.
 

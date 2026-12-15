@@ -613,7 +613,29 @@ Other options: `--max-distance` (12 m) and `--max-angle` (45°).
 [valma.py](valma.py) is the interface VALMA calls, in process. VALMA turns it on
 with `--bike-and-walk-network network.gpkg`, or with the path in
 `BIKE_AND_WALK_NETWORK` in `dev-config.json`. If the key is empty or missing,
-VALMA never imports this package. In outline:
+VALMA never imports this package.
+
+What is routed between depends on `--bike-and-walk-zones` (`BIKE_AND_WALK_ZONES`):
+
+- **Empty (the default): EMME's centroids.** At start-up VALMA writes the
+  centroids of its EMME scenario to `bike_and_walk/emme_centroids.csv`
+  (`zone_number`, `x`, `y`, EPSG:3067) and routes with `--centroids`. Each
+  trip runs from the network node nearest one centroid to the node nearest
+  another, and getting to that node is free. Intrazonal times and distances
+  come out as 0, and VALMA takes the distances from zone data, as it does
+  without this package. Intrazonal demand is not assigned. A
+  zone whose centroid is more than `max_snap_distance` (1000 m) from the
+  network keeps EMME's LOS. A mock run (`--do-not-use-emme`) has no centroids
+  and needs the zones.
+- **A GeoPackage of zone polygons**, with a column named after the submodel
+  naming each one's zone (such as VALMA's zone data file): routed with
+  `--zones`, from `points_per_zone` access points inside each zone. Every zone
+  gets a routed intrazonal time and distance, intrazonal demand is assigned,
+  and the walk to the network is charged.
+
+The log says which one a run uses, for example `Walk and bike routed between
+centroids from the EMME network (34 zones, written to …/emme_centroids.csv)`.
+In outline:
 
 ```python
 from valma_bike_and_walk import valma as bw
@@ -621,9 +643,10 @@ from parameters.bike_and_walk import bike_and_walk as options
 
 setup = bw.Setup(
     network_file=args.bike_and_walk_network,   # layers walk and bike
-    zone_data_file=args.zone_data_file,        # VALMA's zones ...
-    submodel=args.submodel,                    # ... and the column naming them
+    submodel=args.submodel,
     output_dir=results / "bike_and_walk",
+    centroids_file=bw.write_centroids(         # or zones_file=<polygons>
+        results / "bike_and_walk" / "emme_centroids.csv", numbers, x, y),
     options=options,                           # options[mode][command][option]
 )
 bw.check_network(setup)     # at start-up: say which layer is missing
@@ -644,13 +667,16 @@ volumes["bike"].kilometres  # person-km per period
 - The settings are in [parameters/bike_and_walk.py](../parameters/bike_and_walk.py),
   per mode and then per command (`matrix`, `assign`, `overlay`). Keys are the
   command-line options without their dashes. VALMA's network, zones and
-  submodel always win. The files in `scenarios/` are not read by a model run.
+  submodel always win, and `zones` or `centroids` there are ignored.
+  `points_per_zone` counts only with zone polygons. The files in `scenarios/`
+  are not read by a model run.
 - The overlay options `max_minutes` and `max_km` decide how far our values
   replace EMME's. Without them, every routed pair within the matrix cutoff
   does. Set the cutoffs to cover the model's distance bounds (walk 10 km, bike
   20 km of beeline, plus detours), or longer trips will mix the two sources.
-- VALMA keeps a positive skim diagonal, so intrazonal times and distances are
-  ours too.
+- VALMA keeps a positive walk and bike distance diagonal, and takes a zero one
+  from zone data. So intrazonal distances are ours with zone polygons, and zone
+  data's between centroids.
 
 To run käpy inside EMME's Python, see
 [docs/emme-deployment.md](docs/emme-deployment.md).
@@ -895,8 +921,9 @@ The tests need no downloaded data. `tests/bike_and_walk/conftest.py` writes
 small `.osm.pbf` files with pyosmium, so the extract is tested against real
 parsing. `tests/bike_and_walk/reference/` holds the old SciPy routing, frozen,
 as an oracle for the Numba kernels. The model-system test routes VALMA's test
-zones over `tests/test_data/bike_and_walk/network.gpkg`, a thin cut of the
-national network (see its README). The viewer tests are skipped without the
+zones, and the EMME test network's centroids, over
+`tests/test_data/bike_and_walk/network.gpkg`, a thin cut of the national
+network (see its README). The viewer tests are skipped without the
 viewer packages.
 
 The design depends on these invariants:

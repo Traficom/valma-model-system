@@ -60,7 +60,7 @@ def mock_assignment_model():
 
 class BikeAndWalkTest(unittest.TestCase):
 
-    def _model(self, ass_model=None):
+    def _model(self, ass_model=None, zones=ZONEDATA_PATH):
         log.initialize(Config())
         if ass_model is None:
             ass_model = mock_assignment_model()
@@ -70,9 +70,53 @@ class BikeAndWalkTest(unittest.TestCase):
                 ZONEDATA_PATH, COSTDATA_PATH, BASE_MATRICES_PATH, RESULTS_PATH,
                 ass_model, "uusimaa", MODE_DEST_CALIBRATION_FILE,
                 MUNICIPALITY_CALIBRATION_FILE,
-                bike_and_walk_network=NETWORK)
+                bike_and_walk_network=NETWORK, bike_and_walk_zones=zones)
         check.assert_called_once_with(model._bike_and_walk)
         return model, ass_model
+
+    def test_without_zones_valma_bike_and_walk_routes_between_centroids(self):
+        # dev-config.json's template has "BIKE_AND_WALK_ZONES": "".
+        self.assertEqual(
+            utils.config.read_from_file()["BIKE_AND_WALK_ZONES"], "")
+        ass_model = mock_assignment_model()
+        centroids = numpy.array(
+            [[zone, 380000.0 + zone, 6670000.0] for zone in ass_model.zone_numbers])
+        with mock.patch.object(ass_model, "centroid_coordinates",
+                               return_value=centroids):
+            for zones in ("", None):
+                with self.subTest(zones=zones), \
+                        mock.patch("travel_iteration.log.info") as info:
+                    model, _ = self._model(ass_model, zones=zones)
+                    self.assertIn(
+                        "Walk and bike routed between centroids from the "
+                        + f"EMME network ({len(centroids)} zones",
+                        "\n".join(call.args[0] for call in info.call_args_list))
+                    setup = model._bike_and_walk
+                    self.assertIsNone(setup.zones_file)
+                    self.assertEqual(
+                        setup.centroids_file,
+                        RESULTS_PATH / "bike_and_walk" / "emme_centroids.csv")
+                    numpy.testing.assert_array_equal(
+                        numpy.loadtxt(setup.centroids_file, delimiter=",",
+                                      skiprows=1),
+                        centroids)
+
+    def test_the_log_says_zone_polygons_are_used(self):
+        with mock.patch("travel_iteration.log.info") as info:
+            self._model()
+        self.assertIn(
+            f"Walk and bike routed between zone polygons given in "
+            + f"{ZONEDATA_PATH} (zones in column uusimaa)",
+            [call.args[0] for call in info.call_args_list])
+
+    def test_without_emme_zones_are_needed(self):
+        log.initialize(Config())
+        with self.assertRaisesRegex(ValueError, "--bike-and-walk-zones"):
+            ModelSystem(
+                ZONEDATA_PATH, COSTDATA_PATH, BASE_MATRICES_PATH, RESULTS_PATH,
+                mock_assignment_model(), "uusimaa",
+                MODE_DEST_CALIBRATION_FILE, MUNICIPALITY_CALIBRATION_FILE,
+                bike_and_walk_network=NETWORK)
 
     def test_an_empty_network_leaves_valma_bike_and_walk_out(self):
         # dev-config.json's template has "BIKE_AND_WALK_NETWORK": "".
@@ -99,7 +143,7 @@ class BikeAndWalkTest(unittest.TestCase):
             setup = skims.call_args.args[0]
             self.assertEqual(setup.network_file, NETWORK)
             self.assertEqual(setup.options, bike_and_walk_param)
-            self.assertEqual(setup.zone_data_file, ZONEDATA_PATH)
+            self.assertEqual(setup.zones_file, ZONEDATA_PATH)
             self.assertEqual(setup.submodel, "uusimaa")
             self.assertEqual(setup.output_dir, RESULTS_PATH / "bike_and_walk")
             numpy.testing.assert_array_equal(
@@ -212,16 +256,21 @@ class BikeAndWalkParameterTest(unittest.TestCase):
         """A misspelt key in parameters/bike_and_walk.py fails here, not mid-run."""
         from valma_bike_and_walk.cli import _parse
         from pathlib import Path
-        setup = bike_and_walk.Setup(
-            network_file=Path("network.gpkg"), zone_data_file=Path("zones.gpkg"),
-            submodel="uusimaa", output_dir=Path("out"),
-            options=bike_and_walk_param)
-        for mode in bike_and_walk.MODES:
-            self.assertIn(mode, bike_and_walk_param)
-            args = _parse(["matrix", *setup.flags(mode, "matrix"),
-                           *setup.overrides(mode)], []).args
-            self.assertEqual(args.max_minutes, 90.0)
-            self.assertEqual(args.zones, Path("zones.gpkg"))
-            _parse(["assign", *setup.flags(mode, "assign"),
-                    *setup.overrides(mode), "--demand", "demand.omx"], [])
-            bike_and_walk._cutoffs(setup, mode)
+        for zones in ({"zones_file": Path("zones.gpkg")},
+                      {"centroids_file": Path("emme_centroids.csv")}):
+            setup = bike_and_walk.Setup(
+                network_file=Path("network.gpkg"), submodel="uusimaa",
+                output_dir=Path("out"), options=bike_and_walk_param, **zones)
+            for mode in bike_and_walk.MODES:
+                with self.subTest(mode=mode, **zones):
+                    self.assertIn(mode, bike_and_walk_param)
+                    args = _parse(["matrix", *setup.flags(mode, "matrix"),
+                                   *setup.overrides(mode)], []).args
+                    self.assertEqual(args.max_minutes, 90.0)
+                    self.assertEqual(args.zones, zones.get("zones_file"))
+                    self.assertEqual(
+                        args.centroids, zones.get("centroids_file"))
+                    _parse(["assign", *setup.flags(mode, "assign"),
+                            *setup.overrides(mode), "--demand", "demand.omx"],
+                           [])
+                    bike_and_walk._cutoffs(setup, mode)

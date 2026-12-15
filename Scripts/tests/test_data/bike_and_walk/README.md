@@ -13,7 +13,10 @@ is routed, not what the routes are. Zones 60021 and 60031 lie abroad, beyond
 the Finnish OSM data, and have no streets.
 
 `tests/integration/test_bike_and_walk_routed.py` routes over it inside the
-model system. Rebuild it from Scripts with:
+model system, between the zone polygons and between the centroids of the EMME
+test network in `../Network`. Many of those centroids lie away from the
+middles the streets were cut around; those of 3000 and 3003 are within 150 m
+of a link, so the route between them is checked. Rebuild it from Scripts with:
 
     python valma_bike_and_walk/scripts/clip_network.py \
         --links <national network.gpkg> \

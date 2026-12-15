@@ -55,6 +55,12 @@ def _import_bike_and_walk():
     return valma
 
 
+def _given(path: Optional[Path]) -> bool:
+    """Whether a path setting is set: None or blank, as in dev-config.json's
+    template, means not."""
+    return path is not None and bool(str(path).strip())
+
+
 class ModelSystem:
     """Object keeping track of all sub-models and tasks in model system.
     
@@ -90,6 +96,13 @@ class ModelSystem:
         parameters/bike_and_walk.py). If given, walk and bike LOS come from
         it wherever it routes, and walk and bike demand is assigned with it
         at the end. None or an empty string leaves it out.
+    bike_and_walk_zones: Path (optional)
+        GeoPackage of zone polygons, with a `submodel` column naming each
+        one's zone, to route walk and bike between. None or an empty
+        string routes between EMME's centroids instead, one network node
+        per zone: intrazonal times and distances come out as 0, and the
+        distances are taken from zone data, as without valma_bike_and_walk. Needed with MockAssignmentModel, which has
+        no centroids.
     """
 
     def __init__(self,
@@ -103,7 +116,8 @@ class ModelSystem:
                  municipality_calibration_path: Optional[str] = None,
                  long_dist_matrices_path: Optional[Path] = None,
                  freight_matrices_path: Optional[Path] = None,
-                 bike_and_walk_network: Optional[Path] = None):
+                 bike_and_walk_network: Optional[Path] = None,
+                 bike_and_walk_zones: Optional[Path] = None):
         self.ass_model = cast(Union[MockAssignmentModel,EmmeAssignmentModel], assignment_model) #type checker hint
         self.zone_numbers: numpy.ndarray = self.ass_model.zone_numbers
 
@@ -158,15 +172,36 @@ class ModelSystem:
         # value, as in dev-config.json's template, means not used.
         self._bike_and_walk = None
         self._bike_and_walk_los: Dict[str, Dict[str, Dict[str, numpy.ndarray]]] = {}
-        if (bike_and_walk_network is not None
-                and str(bike_and_walk_network).strip()):
+        if _given(bike_and_walk_network):
             bike_and_walk = _import_bike_and_walk()
+            output_dir = results_path / "bike_and_walk"
+            if _given(bike_and_walk_zones):
+                zones = {"zones_file": Path(bike_and_walk_zones)}
+                log.info("Walk and bike routed between zone polygons "
+                         + f"given in {bike_and_walk_zones} "
+                         + f"(zones in column {submodel})")
+            else:
+                centroids = self.ass_model.centroid_coordinates()
+                if centroids is None:
+                    msg = ("Routing walk and bike between centroids needs "
+                           + "them from EMME. Without EMME, give zone "
+                           + "polygons in --bike-and-walk-zones.")
+                    log.error(msg)
+                    raise ValueError(msg)
+                # Written afresh for every run, from the network being run.
+                zones = {"centroids_file": bike_and_walk.write_centroids(
+                    output_dir / "emme_centroids.csv",
+                    centroids[:, 0].astype(int), centroids[:, 1],
+                    centroids[:, 2])}
+                log.info("Walk and bike routed between centroids from the "
+                         + f"EMME network ({len(centroids)} zones, written "
+                         + f"to {zones['centroids_file']})")
             self._bike_and_walk = bike_and_walk.Setup(
                 network_file=Path(bike_and_walk_network),
-                zone_data_file=Path(zone_data_path),
                 submodel=submodel,
-                output_dir=results_path / "bike_and_walk",
-                options=bike_and_walk_param)
+                output_dir=output_dir,
+                options=bike_and_walk_param,
+                **zones)
             # Before any EMME work, not hours into the run.
             bike_and_walk.check_network(self._bike_and_walk)
 

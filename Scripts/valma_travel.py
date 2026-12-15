@@ -105,7 +105,8 @@ def main(args):
                   args.mode_dest_calibration_file, args.municipality_calibration_file,
                   long_dist_matrices_path, freight_matrices_path)
     model = ModelSystem(
-        *model_args, bike_and_walk_network=args.bike_and_walk_network)
+        *model_args, bike_and_walk_network=args.bike_and_walk_network,
+        bike_and_walk_zones=args.bike_and_walk_zones)
     log_extra["status"]["results"] = model.mode_share
 
     # Run traffic assignment simulation for N iterations,
@@ -312,6 +313,14 @@ if __name__ == "__main__":
               + "and 'bike', for valma_bike_and_walk. If given, walk and bike "
               + "LOS and link volumes come from it instead of EMME. "
               + "Empty: not used.")),
+    parser.add_argument(
+        "--bike-and-walk-zones",
+        type=str,
+        help=("GeoPackage of zone polygons, with a --submodel column naming "
+              + "their zones, for valma_bike_and_walk to route between, "
+              + "giving every zone a routed intrazonal distance. Empty: route "
+              + "between EMME's centroids, and leave intrazonal distances "
+              + "to zone data. Needed with --do-not-use-emme.")),
     parser.add_argument(
         "--cost-data-file",
         type=str,

@@ -32,7 +32,7 @@ def setup(chain_pbf, tmp_path):  # noqa: F811
     routing = {"points_per_zone": 4, "zones": "elsewhere.gpkg", "id_column": "cell_id"}
     return valma.Setup(
         network_file=network,
-        zone_data_file=grid_zone_layer(tmp_path / "zonedata.gpkg"),
+        zones_file=grid_zone_layer(tmp_path / "zonedata.gpkg"),
         submodel="submodel",
         output_dir=tmp_path / "results" / "bike_and_walk",
         options={"walk": {"matrix": dict(routing), "assign": dict(routing)}},
@@ -94,10 +94,71 @@ def test_a_missing_network_file_is_named(setup, tmp_path):
         valma.check_network(missing)
 
 
+@pytest.fixture
+def centroid_setup(setup, tmp_path):
+    """The same zones as EMME centroids: one point in the middle of each."""
+    points = gpd.GeoSeries(
+        gpd.points_from_xy([24.0010, 24.0050], [60.0, 60.0]), crs="EPSG:4326"
+    ).to_crs(valma.CENTROID_CRS)
+    centroids = valma.write_centroids(
+        tmp_path / "emme_centroids.csv", [10, 20], points.x, points.y
+    )
+    return dataclasses.replace(setup, zones_file=None, centroids_file=centroids)
+
+
+def test_skims_between_centroids_leave_intrazonal_trips_at_zero(centroid_setup):
+    time, dist = baseline(999.0), baseline(888.0)
+    result = valma.skims(
+        centroid_setup, ZONES, {"time": {"walk": time}, "dist": {"walk": dist}}
+    )
+
+    for kind, base in (("time", time), ("dist", dist)):
+        matrix = result[kind]["walk"]
+        # Between the two centroids, routed; a zone's own trips 0, as EMME
+        # leaves them, for VALMA to take from zone data.
+        assert 0 < matrix[0, 1] < 100 and 0 < matrix[1, 0] < 100
+        np.testing.assert_array_equal(np.diag(matrix), 0.0)
+        np.testing.assert_array_equal(matrix[2], base[2])
+        np.testing.assert_array_equal(matrix[:, 2], base[:, 2])
+    # About 290 m between the two centroids.
+    assert 0.2 < result["dist"]["walk"][0, 1] < 0.4
+
+
+def test_assign_between_centroids_loads_only_trips_between_zones(
+    centroid_setup, tmp_path
+):
+    trips = np.array([[4.0, 6.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    walk = valma.assign(
+        centroid_setup, {"aht": write_demand(tmp_path / "demand_aht.omx", trips)}
+    )["walk"]
+
+    volumes = gpd.read_file(walk.gpkg, layer=LINKS_LAYER)
+    # Zone 10's own 4 trips go nowhere; the 6 to zone 20 load the chain.
+    assert volumes["volume_aht"].max() == pytest.approx(6.0)
+    assert walk.trips == {"aht": 10.0}
+    # 6 trips between nodes some 200 m apart (snapping to them is free).
+    assert 6.0 * 0.15 < walk.kilometres["aht"] < 6.0 * 0.4
+
+
+def test_centroids_are_written_for_the_command_to_read(centroid_setup):
+    argv = centroid_setup.overrides("walk")
+    assert argv[argv.index("--centroids") + 1] == str(centroid_setup.centroids_file)
+    assert "--zones" not in argv
+    assert centroid_setup.centroids_file.read_text().splitlines()[0] == "zone_number,x,y"
+
+
+def test_setup_needs_exactly_one_of_centroids_and_zones(setup, tmp_path):
+    with pytest.raises(ValueError, match="exactly one"):
+        dataclasses.replace(setup, centroids_file=tmp_path / "c.csv")
+    with pytest.raises(ValueError, match="exactly one"):
+        dataclasses.replace(setup, zones_file=None)
+
+
 def test_options_become_flags_before_what_valma_owns(setup):
     flags = setup.flags("walk", "matrix")
     assert flags[:2] == ["--points-per-zone", "4"]
-    assert "--zones" in flags
+    # What is routed between is VALMA's to say, and the two cannot both be given.
+    assert "--zones" not in flags
     assert setup.flags("bike", "matrix") == []
     assert dataclasses.replace(
         setup, options={"walk": {"assign": {"gpkg": True, "select_link": [1, 2]}}}

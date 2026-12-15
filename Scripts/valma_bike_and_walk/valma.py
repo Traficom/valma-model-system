@@ -7,9 +7,10 @@ VALMA makes two calls, and everything else stays on this side:
   ``pt`` period. Our times and distances are written over EMME's wherever we
   routed a pair, and EMME's are kept everywhere else -- external zones, zones
   that did not snap, pairs beyond the cutoff -- so VALMA gets back complete
-  matrices in its own zone order and units (minutes, km). The diagonal comes
-  from us too: zone polygons give every zone a routed intrazonal distance,
-  where EMME leaves 0.
+  matrices in its own zone order and units (minutes, km). Routed between
+  EMME's centroids (the default), a zone's own trips come out as 0, and
+  VALMA takes their distances from zone data, as without this package; routed between zone polygons (``--bike-and-walk-zones``), every
+  zone gets an intrazonal distance as well.
 - :func:`assign` once, at the end of the run, on the demand files VALMA has
   just written. It writes one volumes GeoPackage per mode, a column per
   period, and returns where they went and the person-km each period loaded.
@@ -19,8 +20,9 @@ as `valma extract` writes it (with island connectors in them once `valma
 connect` has run on it); :func:`check_network` says what is wrong
 with one before VALMA spends hours on EMME. The commands' other options come
 from VALMA's parameters, per mode and command (``Setup.options``). VALMA passes
-what it owns -- the network, its zone data file, the submodel column naming its
-zones, and where results go -- so the two zone systems cannot drift apart.
+what it owns -- the network, its zones (EMME's centroids, or polygons with the
+submodel column naming them), and where results go -- so the two zone systems
+cannot drift apart.
 """
 
 from __future__ import annotations
@@ -50,18 +52,39 @@ DEFAULT_CACHE_DIR = Path(__file__).resolve().parents[1] / ".cache"
 _QUANTITIES = {"time": read_model_minutes, "dist": read_model_km}
 
 
+#: The columns of :func:`write_centroids`' CSV, and the CRS of its coordinates:
+#: EMME's, ETRS-TM35FIN metres.
+CENTROID_COLUMNS = ("zone_number", "x", "y")
+CENTROID_CRS = "EPSG:3067"
+
+# Where a command routes from: VALMA names exactly one, so an option naming
+# either is never passed on.
+_ROUTING_SOURCES = {"--zones", "--centroids"}
+
+
 @dataclass(frozen=True)
 class Setup:
-    """What VALMA tells this package about a run."""
+    """
+    What VALMA tells this package about a run.
+
+    Exactly one of ``centroids_file`` and ``zones_file`` says what is routed
+    between. With centroids, as VALMA writes them from EMME, every trip runs
+    from one network node per zone to another, and a zone's own trips come
+    out as zero. With zone polygons, each zone's trips are
+    spread over access points inside it and its own trips have a length.
+    """
 
     network_file: Path
     """VALMA's ``--bike-and-walk-network``: a GeoPackage with a layer per mode."""
-    zone_data_file: Path
-    """VALMA's ``--zone-data-file``: zone polygons, one row per data zone."""
     submodel: str
-    """VALMA's ``--submodel``: the column naming each row's assignment zone."""
+    """VALMA's ``--submodel``: the column naming each zone polygon's assignment zone."""
     output_dir: Path
     """Where this package's results go, e.g. ``<results>/<scenario>/bike_and_walk``."""
+    centroids_file: Path | None = None
+    """One point per zone, as :func:`write_centroids` writes them."""
+    zones_file: Path | None = None
+    """VALMA's ``--bike-and-walk-zones``: zone polygons, one row per data zone,
+    with a ``submodel`` column naming each one's assignment zone."""
     options: Mapping[str, Mapping[str, Mapping[str, Any]]] = field(
         default_factory=dict, hash=False
     )
@@ -73,13 +96,27 @@ class Setup:
     workers: int | None = None
     """Routing threads; ``None`` leaves it to the commands' default."""
 
+    def __post_init__(self) -> None:
+        if (self.centroids_file is None) == (self.zones_file is None):
+            raise ValueError("Give exactly one of centroids_file and zones_file.")
+
     def overrides(self, mode: str, output_dir: Path | None = None) -> list[str]:
         """What VALMA owns, for a command routing ``mode`` over its zones."""
+        if self.zones_file is not None:
+            where = ["--zones", str(self.zones_file), "--id-column", self.submodel]
+        else:
+            id_column, x_column, y_column = CENTROID_COLUMNS
+            where = [
+                "--centroids", str(self.centroids_file),
+                "--id-column", id_column,
+                "--x-column", x_column,
+                "--y-column", y_column,
+                "--centroid-crs", CENTROID_CRS,
+            ]  # fmt: skip
         argv = [
             "--links", str(self.network_file),
             "--mode", mode,
-            "--zones", str(self.zone_data_file),
-            "--id-column", self.submodel,
+            *where,
             "--output-dir", str(output_dir or self.output_dir),
             "--cache-dir", str(self.cache_dir),
         ]  # fmt: skip
@@ -92,11 +129,19 @@ class Setup:
         ``options[mode][command]`` as command-line flags.
 
         Put before :meth:`overrides`: the last of a repeated flag wins, so what
-        VALMA owns stays VALMA's whatever the options say.
+        VALMA owns stays VALMA's whatever the options say. Options naming
+        what is routed between (``zones``, ``centroids``) are dropped, since
+        the two cannot be given together.
         """
         argv: list[str] = []
         for key, value in self.options.get(mode, {}).get(command, {}).items():
             flag = "--" + key.replace("_", "-")
+            if flag in _ROUTING_SOURCES:
+                logger.warning(
+                    "Option %s for %s %s ignored: VALMA says what is routed between",
+                    key, mode, command,
+                )  # fmt: skip
+                continue
             if value is True:
                 argv.append(flag)
             elif value is False or value is None:
@@ -106,6 +151,28 @@ class Setup:
             else:
                 argv += [flag, str(value)]
         return argv
+
+
+def write_centroids(
+    path: Path, zone_numbers: Iterable[int], x: Iterable[float], y: Iterable[float]
+) -> Path:
+    """
+    Write one point per zone for ``Setup.centroids_file``: VALMA's EMME centroids.
+
+    A CSV with the columns :data:`CENTROID_COLUMNS`, coordinates in
+    :data:`CENTROID_CRS`. Written afresh for every run, so it always holds
+    the centroids of the network being run.
+    """
+    import pandas as pd
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    frame = pd.DataFrame(dict(zip(CENTROID_COLUMNS, (list(zone_numbers), list(x), list(y)))))
+    if frame.empty:
+        raise ValueError("No centroids to write.")
+    frame.to_csv(path, index=False)
+    logger.info("Wrote %d zone centroid(s) to %s", len(frame), path)
+    return path
 
 
 def check_network(setup: Setup, modes: Iterable[str] = MODES) -> None:

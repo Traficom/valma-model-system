@@ -83,6 +83,7 @@ def create_config(config: dict):
         "LONG_DIST_DEMAND_FORECAST": None,
         "FREIGHT_MATRIX_PATH": None,
         "BIKE_AND_WALK_NETWORK": None,
+        "BIKE_AND_WALK_ZONES": None,
         "MODE_DEST_CALIBRATION_FILE": None,
         "MUNICIPALITY_CALIBRATION_FILE": None,
         "STORED_SPEED_ASSIGNMENT": None,

@@ -1,6 +1,6 @@
 from __future__ import annotations
 from abc import ABCMeta, abstractmethod
-from typing import Any, Dict, List, Union
+from typing import Any, Dict, List, Optional, Union
 import numpy
 
 
@@ -41,6 +41,13 @@ class AssignmentModel:
     @abstractmethod
     def init_assign(self):
         pass
+
+    def centroid_coordinates(self) -> Optional[numpy.ndarray]:
+        """Zone centroids as rows of (zone number, x, y), in EPSG:3067.
+
+        None if the model has no network to read them from.
+        """
+        return None
 
 class Period:
     __metaclass__ = ABCMeta

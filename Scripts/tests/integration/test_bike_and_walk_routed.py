@@ -3,9 +3,11 @@
 On the test network in tests/test_data/bike_and_walk: a thin cut of the
 OpenStreetMap walk and bike layers, the streets around the middle of every
 test zone in Finland, and the whole of the neighbours 3000 and 3003 (see the README
-there). So we route within every zone, and between those two; every other
-cell must keep the assignment model's own LOS. The values are not meant to be
-plausible -- the streets between zones are gone -- only to be ours.
+there). Between zone polygons we route within every zone, and between those
+two; between EMME's centroids only between those two, with each zone's own
+trips at 0. Every other cell must keep the assignment model's own LOS. The
+values are not meant to be plausible -- the streets between zones are gone --
+only to be ours.
 
 test_bike_and_walk.py checks the hooks with the package stubbed; this checks
 that what the package really routes reaches the demand model.
@@ -16,6 +18,7 @@ from unittest import mock
 
 import geopandas
 import numpy
+import pandas
 
 import utils.log as log
 from travel_iteration import ModelSystem
@@ -67,11 +70,12 @@ class RoutedBikeAndWalkTest(unittest.TestCase):
         # One routing per Setup and process is cached; start each test afresh.
         bike_and_walk._routed.cache_clear()
 
-    def _model(self, ass_model):
+    def _model(self, ass_model, zones=None):
         return ModelSystem(
             ZONEDATA_PATH, COSTDATA_PATH, BASE_MATRICES_PATH, RESULTS_PATH,
             ass_model, "uusimaa", MODE_DEST_CALIBRATION_FILE,
-            MUNICIPALITY_CALIBRATION_FILE, bike_and_walk_network=NETWORK)
+            MUNICIPALITY_CALIBRATION_FILE, bike_and_walk_network=NETWORK,
+            bike_and_walk_zones=zones)
 
     def _base_demand_with_baseline(self, model):
         """Assign base demand, and the walk and bike LOS we were handed per period."""
@@ -108,9 +112,9 @@ class RoutedBikeAndWalkTest(unittest.TestCase):
                             self.assertGreater(ours[a, b], 0.3)
                             self.assertLess(ours[a, b], 3.0)
 
-    def test_mock_assignment(self):
+    def test_mock_assignment_between_zone_polygons(self):
         ass_model = mock_assignment_model()
-        model = self._model(ass_model)
+        model = self._model(ass_model, zones=ZONEDATA_PATH)
         impedance, baseline = self._base_demand_with_baseline(model)
         self._assert_routed_where_reachable(model, impedance, baseline)
 
@@ -130,11 +134,14 @@ class RoutedBikeAndWalkTest(unittest.TestCase):
         # The test demand has bike trips between our zones, and no walking.
         self.assertGreater(volumes["bike"].kilometres["aht"], 0.0)
 
-    def test_emme_assignment(self):
+    def _emme_model(self, zones=None):
         context = MockProject()
         context.import_scenario(TEST_DATA_PATH / "Network", 19, "test")
         ass_model = EmmeAssignmentModel(context, 19, "uusimaa")
-        model = self._model(ass_model)
+        return self._model(ass_model, zones), ass_model
+
+    def test_emme_assignment_between_zone_polygons(self):
+        model, ass_model = self._emme_model(zones=ZONEDATA_PATH)
         # EMME's mock routes nothing, so its walk and bike LOS is a constant
         # there to be laid over; its car and transit LOS is too, which is why
         # the demand model is not run on it here.
@@ -142,6 +149,43 @@ class RoutedBikeAndWalkTest(unittest.TestCase):
         self._assert_routed_where_reachable(model, impedance, baseline)
         for ap in ass_model.assignment_periods:
             self.assertFalse(ap.assign_bikes_at_end)
+
+    def test_emme_assignment_between_centroids(self):
+        """Without zone polygons, between EMME's own centroids, as by default."""
+        model, ass_model = self._emme_model()
+        centroids = model._bike_and_walk.centroids_file
+        self.assertEqual(centroids, RESULTS_PATH / "bike_and_walk" / "emme_centroids.csv")
+        written = pandas.read_csv(centroids)
+        numpy.testing.assert_array_equal(
+            written["zone_number"], ass_model.centroid_coordinates()[:, 0])
+
+        impedance, baselines = self._base_demand_with_baseline(model)
+        index = list(model.zone_numbers)
+        a, b = (index.index(z) for z in NEIGHBOURS)
+        between = numpy.zeros((len(index),) * 2, dtype=bool)
+        between[a, b] = between[b, a] = True
+        for tp, baseline in baselines.items():
+            for mtx_type, mode_mtx in baseline.items():
+                for mode, base in mode_mtx.items():
+                    with self.subTest(tp=tp, mtx_type=mtx_type, mode=mode):
+                        ours = impedance[tp][mtx_type][mode]
+                        # Routed between the neighbours' centroids ...
+                        self.assertTrue((ours[between] != base[between]).all())
+                        if mtx_type == "dist":
+                            self.assertGreater(ours[a, b], 0.3)
+                            self.assertLess(ours[a, b], 3.0)
+                        # ... a zone's own trips at 0, for the demand model
+                        # to take distances from zone data, where the
+                        # centroid reached the network ...
+                        diagonal = numpy.diagonal(ours)
+                        self.assertEqual(diagonal[a], 0.0)
+                        self.assertEqual(diagonal[b], 0.0)
+                        self.assertTrue(numpy.all(
+                            (diagonal == 0.0)
+                            | (diagonal == numpy.diagonal(base))))
+                        # ... and the model's own everywhere else.
+                        off = ~between & ~numpy.eye(len(index), dtype=bool)
+                        numpy.testing.assert_array_equal(ours[off], base[off])
 
 
 if __name__ == "__main__":

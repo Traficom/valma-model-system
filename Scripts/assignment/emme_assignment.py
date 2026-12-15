@@ -254,6 +254,13 @@ class EmmeAssignmentModel(AssignmentModel):
         """int: Number of zones in assignment model."""
         return len(self.zone_numbers)
 
+    def centroid_coordinates(self) -> numpy.ndarray:
+        """Zone centroids as rows of (zone number, x, y), in EPSG:3067."""
+        network = self.mod_scenario.get_network()
+        return numpy.array(
+            [[node.number, node.x, node.y] for node in network.centroids()],
+            dtype=numpy.float64).reshape(-1, 3)
+
     @property
     def beeline_dist(self):
         log.info("Calculating beeline distances from network centroids...")
