@@ -180,6 +180,10 @@ if __name__ == "__main__":
         "--trade-demand-file",
         type=str,
         help="Path to .omx file containing freight foreign trade demand.")
+    parser.add_argument(
+        "--logistics_iterations",
+        type=int,
+        help="Maximum number of performed logistics model iterations.")
 
     parser.set_defaults(
         **{key.lower(): val for key, val in config.items()})
