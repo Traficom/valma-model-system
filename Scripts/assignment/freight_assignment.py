@@ -55,25 +55,27 @@ class FreightAssignmentPeriod(AssignmentPeriod):
         return {tc: self.assignment_modes[tc].get_matrices()
                 for tc in tuple(param.truck_fleet) + tuple(param.freight_modes)}
 
-    def save_network_volumes(self, commodity_class: str):
+    def save_network_volumes(self, attribute_name: str, description: str):
         """Save commodity-specific volumes in segment attribute.
 
         Parameters
         ----------
-        commodity_class : str
-            Commodity class name
+        attribute_name : str
+            Name e.g. commodity class (elektr) 
+        description : str
+            attribute description e.g. commodity flow
         """
         for ass_class in param.freight_modes:
             spec = self.assignment_modes[ass_class].ntw_results_spec
             self.emme_project.network_results(
                 spec, self.emme_scenario, ass_class)
-            seg_attr = f"#{commodity_class}_{ass_class}"
+            seg_attr = f"#{attribute_name}_{ass_class}"
             self.emme_project.create_network_field(
-                    "TRANSIT_SEGMENT", "REAL", seg_attr, "commodity flow",
+                    "TRANSIT_SEGMENT", "REAL", seg_attr, description,
                     overwrite=True, scenario=self.emme_scenario)
-            link_attr = f"#aux_{commodity_class}_{ass_class}"
+            link_attr = f"#aux_{attribute_name}_{ass_class}"
             self.emme_project.create_network_field(
-                    "LINK", "REAL", link_attr, "aux commodity flow",
+                    "LINK", "REAL", link_attr, f"aux {description}",
                     overwrite=True, scenario=self.emme_scenario)
             network = self.emme_scenario.get_network()
             for segment in network.transit_segments():
@@ -84,9 +86,9 @@ class FreightAssignmentPeriod(AssignmentPeriod):
         for spec in self._car_spec.truck_specs(param.truck_classes):
             spec["stopping_criteria"] = self.stopping_criteria["coarse"]
             self.emme_project.car_assignment(spec, self.emme_scenario)
-        link_attr = f"#{commodity_class}_truck"
+        link_attr = f"#{attribute_name}_truck"
         self.emme_project.create_network_field(
-            "LINK", "REAL", link_attr, "truck commodity flow",
+            "LINK", "REAL", link_attr, f"truck {description}",
             overwrite=True, scenario=self.emme_scenario)
         network = self.emme_scenario.get_network()
         for link in network.links():

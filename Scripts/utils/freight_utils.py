@@ -1,10 +1,17 @@
+from __future__ import annotations
+from typing import TYPE_CHECKING
 import numpy
 from pandas import DataFrame
 
-from parameters.assignment import truck_fleet
+import utils.log as log
+from parameters.assignment import truck_fleet, truck_classes
 from datahandling.resultdata import ResultsData
 from datahandling.matrixdata import MatrixData
 from assignment.freight_assignment import FreightAssignmentPeriod
+from assignment.datatypes.car import TruckMode
+
+if TYPE_CHECKING:
+    from assignment.emme_bindings.emme_project import EmmeProject
 
 
 def update_diagonal_cost(impedance: dict) -> dict:
@@ -74,6 +81,28 @@ def write_vehicle_summary(demand: dict, impedance: dict, resultdata: ResultsData
     filename = "freight_vehicle_summary.txt"
     resultdata.print_data(df, filename)
 
+def clean_extra_attributes(network: FreightAssignmentPeriod, ep: EmmeProject):
+    """Remove temporary truck-volume extra attributes."""
+    for mode in network.assignment_modes.values():
+        if isinstance(mode, TruckMode):
+            attribute = mode.temp_volume_attr
+            if network.emme_scenario.extra_attribute(attribute) is None:
+                log.info(f"Extra attribute '{attribute}' doesn't exist")
+            else:
+                ep._delete_extra_attribute(
+                    extra_attribute=attribute, scenario=network.emme_scenario)
+
+def clean_network_fields(network: FreightAssignmentPeriod, ep: EmmeProject):
+    """Remove fleet-specific volume network fields not in base truck classes."""
+    for mode in truck_fleet:
+        if mode not in truck_classes:
+            volume_attr = network.assignment_modes[mode].volume_attr
+            network_field = f"LINK#{volume_attr[1:]}"
+            if network.emme_scenario.network_field("LINK", volume_attr) is None:
+                log.info(f"Network field '{network_field}' doesn't exist")
+            else:
+                ep._delete_network_field(
+                    network_field=network_field, scenario=network.emme_scenario)
 
 class StoreDemand():
     """Handles demand dimension compatibility when storing demand matrices 
