@@ -95,13 +95,13 @@ class ZoneData:
                              extra_dummies: Dict[str, Sequence[str]],
                              car_dist_cost: float,
                              electric_car_share: Dict):
-        car_shares = pandas.DataFrame(electric_car_share).T.reindex(
+        car_km_shares = pandas.DataFrame(electric_car_share).T.reindex(
             index=self.demand_aggs.mappings["county"].values).fillna(
                 electric_car_share["default"])
-        car_shares.index = self.zone_numbers
-        self.share["sh_bev"] = car_shares["bev"]
-        self.share["sh_phev"] = car_shares["phev"]
-        self.share["sh_icev"] = 1 - car_shares.sum(axis=1)
+        car_km_shares.index = self.zone_numbers
+        self.share["sh_bev"] = car_km_shares["bev"]
+        self.share["sh_phev"] = car_km_shares["phev"]
+        self.share["sh_icev"] = 1 - car_km_shares.sum(axis=1)
         self.share["share_female"] = pandas.Series(
             0.5, self.zone_numbers, dtype=numpy.float32)
         self.share["share_male"] = pandas.Series(

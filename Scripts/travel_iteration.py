@@ -88,7 +88,7 @@ class ModelSystem:
         cost_data: dict = json.loads(cost_data_path.read_text("utf-8"))
         self.car_dist_cost = cost_data["vehicle_km_cost"]
         self.car_time_cost = cost_data["vehicle_hour_cost"]
-        self.transit_cost = {data.pop("id"): data for data
+        self.transit_cost = {data.pop("ut1"): data for data
             in cost_data["transit_cost"].values()}
         if mode_dest_calibration_path is None:
             mode_dummies = {}
@@ -111,7 +111,7 @@ class ModelSystem:
                 model_area=model_area, municipality_calibration=municip_calib,
                 extra_dummies=extra_dummies,
                 car_dist_cost=self.car_dist_cost["icev"],
-                electric_car_share=cost_data["car_shares"],
+                electric_car_share=cost_data["car_km_shares"],
                 result_aggs=result_aggs
             ) for model_area in ["domestic"]}
 

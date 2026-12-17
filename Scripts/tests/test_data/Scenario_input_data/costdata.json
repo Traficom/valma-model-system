@@ -33,7 +33,7 @@
         "electric_train": 316.7,
         "domestic_vessel": 208.8
     },
-    "car_shares": {
+    "car_km_shares": {
         "Uusimaa": {
             "bev": 0,
             "phev": 0
@@ -57,27 +57,27 @@
     },
     "transit_cost": {
         "HSL": {
-            "id": 0,
+            "ut1": 0,
             "firstb_single": 2.0,
             "dist_single": 0.1
         },
         "long-distance train": {
-            "id": 1,
+            "ut1": 1,
             "firstb_single": 3.0,
             "dist_single": 0.3
         },
         "long-distance bus": {
-            "id": 2,
+            "ut1": 2,
             "firstb_single": 5.0,
             "dist_single": 0.1
         },
         "airplane": {
-            "id": 3,
+            "ut1": 3,
             "firstb_single": 70.0,
             "dist_single": 0.3
         },
          "ferry": {
-            "id": 5,
+            "ut1": 5,
             "firstb_single": 1.5,
             "dist_single": 0.2
         }
