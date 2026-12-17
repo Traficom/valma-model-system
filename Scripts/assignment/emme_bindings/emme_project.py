@@ -3,6 +3,7 @@ import os
 from typing import Any, Optional, cast, TYPE_CHECKING
 import utils.log as log
 import logging
+from pathlib import Path
 import inro.emme.desktop.app as _app # type: ignore
 import inro.modeller as _m # type: ignore
 from inro.emme.core.exception import Error # type: ignore
@@ -114,8 +115,12 @@ class EmmeProject:
             "inro.emme.transit_assignment.extended.traversal_analysis")
         self.create_extra_attribute = self.modeller.tool(
             "inro.emme.data.extra_attribute.create_extra_attribute")
+        self._delete_extra_attribute = self.modeller.tool(
+            "inro.emme.data.extra_attribute.delete_extra_attribute")
         self._create_network_field = self.modeller.tool(
             "inro.emme.data.network_field.create_network_field")
+        self._delete_network_field = self.modeller.tool(
+            "inro.emme.data.network_field.delete_network_field")
         self.set_extra_function_parameters = self.modeller.tool(
             "inro.emme.traffic_assignment.set_extra_function_parameters")
 
@@ -155,3 +160,13 @@ class EmmeProject:
     def flush(self):
         """Flush the logbook (i.e., do nothing)."""
         pass
+
+    def del_strat_files(self):
+        """Delete Emme strategy files."""
+        db_path = Path(self.emme_desktop.project.path).parent / "database"
+        for f in list(db_path.glob("STRAT_s*")) + list(db_path.glob("STRATS_s*/*")):
+            try:
+                f.unlink()
+            except:
+                log.info(f"Not able to remove file {f}.")
+        log.info(f"Removed strategy files in {db_path}")

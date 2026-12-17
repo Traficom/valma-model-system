@@ -15,8 +15,8 @@ from datahandling.matrixdata import MatrixData
 from datatypes.commodity import (
     DomesticCommodity, ForeignCommodity, create_commodities)
 from utils.freight_utils import (
-    StoreDemand, update_diagonal_cost,
-    write_domestic_leg_summary, write_vehicle_summary
+    StoreDemand, update_diagonal_cost, write_domestic_leg_summary, 
+    write_vehicle_summary, clean_extra_attributes, clean_network_fields
 )
 from datahandling.traversaldata import transform_traversal_data
 from parameters.commodity import commodity_conversion
@@ -96,7 +96,7 @@ def main(args):
                             in args.specify_commodity_names else "")
             store_demand.store(mode, demand[mode], omx_filename, commodity.name)
         if commodity.name in args.specify_commodity_names:
-            ass_model.freight_network.save_network_volumes(commodity.name)
+            ass_model.freight_network.save_network_volumes(commodity.name, "commodity_flow")
         # Calc aux tons
         ass_model.freight_network.output_traversal_matrix(set(demand), resultdata.path)
         aux_demand = transform_traversal_data(resultdata.path, zonedata.zone_numbers)
@@ -125,8 +125,15 @@ def main(args):
     log.info("Performing end assigment for tons")
     for ass_class in param.freight_modes:
         store_demand.store(ass_class, total_tons[ass_class], "freight_tons")
-    ass_model.freight_network.save_network_volumes("tons")
-    log.info("Simulation ready.")
+    ass_model.freight_network.save_network_volumes("tons", "tons_flow")
+
+    clean_extra_attributes(ass_model.freight_network, ep)
+    clean_network_fields(ass_model.freight_network, ep)
+    if not args.save_matrices:
+        ass_model.del_emme_matrices()
+    if args.del_strat_files:
+        ep.del_strat_files()
+    log.info("Simulation ended")
 
 
 if __name__ == "__main__":
@@ -184,6 +191,11 @@ if __name__ == "__main__":
         "--logistics_iterations",
         type=int,
         help="Maximum number of performed logistics model iterations.")
+    parser.add_argument(
+        "-e", "--save-emme-matrices",
+        dest="save_matrices",
+        action="store_true",
+        help="Using this flag saves matrices to Emme-project Database folder.")
 
     parser.set_defaults(
         **{key.lower(): val for key, val in config.items()})
