@@ -153,19 +153,32 @@ class ScenarioData(object):
         """GeoPackage of network assignment results of the submodel."""
         return self.result_data_path / self.name / "link_results" / f"assignment_results_{self.submodel}.gpkg"
 
+    def _aggregated_result_file(self, file_name):
+        return self.aggregated_results_path / file_name
+
+    def _scenario_result_file(self, file_name):
+        return self.result_data_path / self.name / file_name
+
+    def _matrix_directory(self, matrix_type):
+        folder = "demand_matrices" if matrix_type == "demand" else "los_matrices"
+        return self.result_data_path / self.name / folder / self.submodel
+
+    def _read_assignment_layer(self, layer_name):
+        return read_spatial(self.assignment_results_file, layer_name)
+
     @property
     def link_volumes(self):
         """Network link assignment results as GeoDataFrame."""
-        return read_spatial(self.assignment_results_file, "LINK")
+        return self._read_assignment_layer("LINK")
 
     @property
     def node_volumes(self):
         """Network node assignment results as GeoDataFrame."""
-        return read_spatial(self.assignment_results_file, "NODE")
+        return self._read_assignment_layer("NODE")
     
     @property
     def municipality_matrix(self):
-        data = read_other(self.result_data_path / self.name / "aggregated_results" / self.submodel / "aggregated_demand_municipality.txt")
+        data = read_other(self._aggregated_result_file("aggregated_demand_municipality.txt"))
         return data.set_index(["purpose", "mode", "orig", "dest"])
     
     def _get_result_zonedata(self, file_name):
@@ -178,13 +191,13 @@ class ScenarioData(object):
         Returns:
             pd.DataFrame: DataFrame with results for selected zones.
         """
-        data = read_zonedata(self.result_data_path / self.name / "aggregated_results" / self.submodel / file_name).set_index("analysis_zone_id")
+        data = read_zonedata(self._aggregated_result_file(file_name)).set_index("analysis_zone_id")
         data = data.loc[data.index.isin(self.zone_ids)]
         return data
     
     @property
     def municipality_demand(self, file_name = "aggregated_demand_municipality.txt"):
-        return read_other(self.result_data_path / self.name / file_name)
+        return read_other(self._scenario_result_file(file_name))
 
     @property
     def vehicle_kms(self):
@@ -240,17 +253,11 @@ class ScenarioData(object):
 
     @property
     def transit_kms(self):
-        assignment_results = (
-            self.result_data_path
-            / self.name
-            / "link_results"
-            / f"assignment_results_{self.submodel}.gpkg"
-        )
-        segments = read_spatial(assignment_results, "TRANSIT_SEGMENT")
-        lines = read_spatial(assignment_results, "TRANSIT_LINE")[["id", "vehicle"]].rename(
+        segments = self._read_assignment_layer("TRANSIT_SEGMENT")
+        lines = self._read_assignment_layer("TRANSIT_LINE")[["id", "vehicle"]].rename(
             columns={"id": "line_id"}
         )
-        links = self.link_volumes[["id", "length"]].rename(
+        links = self._read_assignment_layer("LINK")[["id", "length"]].rename(
             columns={"id": "link_id", "length": "link_length"}
         )
         volume_columns = [f"transit_voltr_{period}" for period in ("aht", "iht", "it", "pt")]
@@ -302,8 +309,7 @@ class ScenarioData(object):
         Load a matrix and lookup for a scenario.
 
         Demand matrices are read from demand_matrices and other matrices from
-        los_matrices. If the file is absent there, the legacy Matrices directory
-        is checked.
+        los_matrices.
 
         Args:
             time_period (str): Time period.
@@ -314,12 +320,10 @@ class ScenarioData(object):
             tuple: (matrix, lookup) where matrix is a numpy array and lookup is a list of zone numbers.
 
         Raises:
-            FileNotFoundError: If the file is absent from both locations.
+            FileNotFoundError: If the matrix file does not exist.
         """
-        # Demand matrices and level-of-service matrices (incl. beeline) are in separate folders
-        folder = "demand_matrices" if mtx_type == "demand" else "los_matrices"
-        matrixdata = MatrixData(Path(self.result_data_path, self.name, folder, self.submodel))
-        with matrixdata.open(mtx_type, time_period) as mtx:
-            matrix = mtx[ass_class]
-            lookup = mtx.zone_numbers
+        matrixdata = MatrixData(self._matrix_directory(mtx_type))
+        with matrixdata.open(mtx_type, time_period) as matrix_file:
+            matrix = matrix_file[ass_class]
+            lookup = matrix_file.zone_numbers
         return matrix, lookup

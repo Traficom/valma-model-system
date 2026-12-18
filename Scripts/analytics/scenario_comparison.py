@@ -5,7 +5,6 @@ from collections import defaultdict
 from tables.exceptions import NoSuchNodeError
 
 from analytics.scenario_data import ScenarioData
-from analytics.readers import read_zonedata
 from parameters.assignment import volume_factors, car_occupancy
 
 class ScenarioComparison(object):
@@ -54,8 +53,7 @@ class ScenarioComparison(object):
         Returns:
             pd.DataFrame: Processed DataFrame with combined car mode.
         """
-        data = read_zonedata(self.scenario1.result_data_path / file_name).set_index("analysis_zone_id")
-        data = data.loc[data.index.isin(self.scenario1.zone_ids)]
+        data = self.scenario0._get_result_zonedata(file_name)
         # Combine car mode
         car_columns = [col for col in data.columns if "icev" in col]
         data["icev"] = data[car_columns].sum(axis=1)
