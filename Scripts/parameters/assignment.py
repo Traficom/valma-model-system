@@ -374,6 +374,45 @@ volume_factors = {
     },
 }
 volume_factors["aux_transit"] = volume_factors["transit"]
+
+# Average car occupancy (persons/car) for converting car trips into person trips
+# in travel time gains. Costs stay per vehicle.
+# Car classes are not split by purpose, so the average of all trips is used
+# (VJ 81/2024 table 28, national travel survey HLT 2021). The CBA template divides
+# the car value of time 11.97 EUR/h/car (VO 44/2024 table 10) by the same 1.62
+# (Matka-aika column BG), so change both together.
+car_occupancy = {
+    "bev": 1.62,
+    "icev": 1.62,
+    "phev": 1.62,
+}
+
+transit_vehicles = {
+    1: {"description": "Bus", "mode": "b"},
+    2: {"description": "Tram", "mode": "t"},
+    3: {"description": "Train", "mode": "j"},
+    4: {"description": "Metro", "mode": "m"},
+    5: {"description": "Ferry", "mode": "w"},
+    6: {"description": "Plane", "mode": "l"},
+    7: {"description": "Light_rail", "mode": "p"},
+    8: {"description": "Long_d_bus", "mode": "e"},
+    9: {"description": "Local_trai", "mode": "r"},
+    10: {"description": "BRT", "mode": "g"},
+    11: {"description": "VR_commute", "mode": "j"},
+    12: {"description": "Railbus", "mode": "j"},
+    13: {"description": "Long_d_nig", "mode": "d"},
+    14: {"description": "Long_d_day", "mode": "d"},
+    20: {"description": "Domestic_v", "mode": "W"},
+    21: {"description": "Container_", "mode": "C"},
+    22: {"description": "General_ca", "mode": "G"},
+    23: {"description": "LNG_carrie", "mode": "L"},
+    24: {"description": "Oil_tanker", "mode": "O"},
+    25: {"description": "Product_ta", "mode": "P"},
+    26: {"description": "Roro_vesse", "mode": "R"},
+    30: {"description": "f_train_d", "mode": "D"},
+    31: {"description": "f_train_e", "mode": "J"},
+}
+
 # Factor for converting weekday traffic into yearly day average
 years_average_day_factor = 0.85
 # Factor for converting day traffic into 7:00-22:00 traffic
