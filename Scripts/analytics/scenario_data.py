@@ -7,8 +7,97 @@ from parameters.assignment import (
 )
 from analytics.readers import read_spatial, read_zonedata, read_other
 
+
+def calculate_vehicle_kms(data: pd.DataFrame) -> pd.DataFrame:
+    """Calculate vehicle distance and hours by vehicle class and road type."""
+    vehicle_classes = [
+        "icev", "bev", "phev", "van", "bike", "truck", "semi_trailer", "trailer_truck"
+    ]
+    heavy_classes = {"truck", "semi_trailer", "trailer_truck"}
+    custom_roadtype_numbers = {
+        "motorway": 1,
+        "highway": 2,
+        "multi-lane": 3,
+        "arterial": 4,
+        "local": 5,
+    }
+
+    def road_type(link_type):
+        link_class = int(link_type) % 100
+        if link_class in connector_link_types:
+            return 0
+        if link_class in custom_roadtypes:
+            return custom_roadtype_numbers[custom_roadtypes[link_class]]
+        if link_class not in roadclasses:
+            raise ValueError(f"vehicle kms: link type {link_type} has no road class")
+        road_class = roadclasses[link_class]
+        if road_class.type == "ferry":
+            return 0
+        return road_class.volume_delay_func
+
+    class_results = []
+    for vehicle_class in vehicle_classes:
+        time_column = "truck_time_iht" if vehicle_class in heavy_classes else "car_time_iht"
+        class_data = data[
+            ["type", "length", time_column, f"{vehicle_class}_vrk_volume"]
+        ].copy()
+        class_data["class"] = vehicle_class
+        class_data["road_type"] = class_data["type"].map(road_type)
+        class_data["veh_km"] = class_data[f"{vehicle_class}_vrk_volume"] * class_data["length"]
+        class_data["veh_hrs"] = (
+            class_data[f"{vehicle_class}_vrk_volume"] * class_data[time_column] / 60
+        )
+        class_results.append(class_data[["class", "road_type", "veh_km", "veh_hrs"]])
+
+    return (
+        pd.concat(class_results)
+        .groupby(["class", "road_type"])[["veh_km", "veh_hrs"]]
+        .sum()
+    )
+
+
+def calculate_transit_kms(
+    segments: pd.DataFrame,
+    lines: pd.DataFrame,
+    links: pd.DataFrame,
+) -> pd.DataFrame:
+    """Calculate transit distance and time by transit vehicle type."""
+    lines = lines[["id", "vehicle"]].rename(columns={"id": "line_id"})
+    links = links[["id", "length"]].rename(
+        columns={"id": "link_id", "length": "link_length"}
+    )
+    volume_columns = [f"transit_voltr_{period}" for period in ("aht", "iht", "it", "pt")]
+    data = (
+        segments[["line", "link", "transit_time", *volume_columns]]
+        .merge(lines, left_on="line", right_on="line_id", how="left")
+        .merge(links, left_on="link", right_on="link_id", how="left")
+    )
+
+    if data["vehicle"].isna().any():
+        raise ValueError("Transit segments are missing a matching transit line vehicle.")
+
+    vehicle_ids = set(data["vehicle"].astype(int))
+    unknown_vehicles = sorted(vehicle_ids - transit_vehicles.keys())
+    if unknown_vehicles:
+        raise ValueError(
+            f"Transit vehicles {unknown_vehicles} are missing from transit_vehicles.")
+    data["vehicle_type"] = data["vehicle"].astype(int).map(
+        lambda vehicle_id: transit_vehicles[vehicle_id]["description"])
+
+    data["volume"] = data[volume_columns].sum(axis=1)
+    if (data["link_length"].isna() & data["volume"].ne(0)).any():
+        raise ValueError("Transit segments with vehicle volume are missing a matching link.")
+
+    data["dist"] = data["volume"] * data["link_length"]
+    data["time"] = data["volume"] * data["transit_time"]
+    return data.groupby("vehicle_type")[["dist", "time"]].sum()
+
+
 class ScenarioData(object):
     """Container for model scenario result data and utilities.
+
+    Result properties read from disk on access and are not cached. This keeps
+    results responsive to subregion changes and avoids retaining large frames.
 
     Args:
         scenario_name (str): Scenario name.
@@ -51,7 +140,7 @@ class ScenarioData(object):
         self.result_data_path = Path(result_data_path)
         if not self.result_data_path.is_dir():
             raise FileNotFoundError(f"Directory {self.result_data_path / self.name} does not exist.")
-    
+
     def set_subregion(self, type: str, subregions: list):
         """
         Subset zones by aggregation type and values.
@@ -196,56 +285,15 @@ class ScenarioData(object):
         return data
     
     @property
-    def municipality_demand(self, file_name = "aggregated_demand_municipality.txt"):
-        return read_other(self._scenario_result_file(file_name))
+    def municipality_demand(self):
+        """Municipality demand results stored in the scenario results folder."""
+        return read_other(
+            self._scenario_result_file("aggregated_demand_municipality.txt")
+        )
 
     @property
     def vehicle_kms(self):
-        data = self.link_volumes
-        vehicle_classes = [
-            "icev", "bev", "phev", "van", "bike", "truck", "semi_trailer", "trailer_truck"
-        ]
-        heavy_classes = {"truck", "semi_trailer", "trailer_truck"}
-        class_results = []
-        custom_roadtype_numbers = {
-            "motorway": 1,
-            "highway": 2,
-            "multi-lane": 3,
-            "arterial": 4,
-            "local": 5,
-        }
-
-        def road_type(link_type):
-            link_class = int(link_type) % 100
-            if link_class in connector_link_types:
-                return 0
-            if link_class in custom_roadtypes:
-                return custom_roadtype_numbers[custom_roadtypes[link_class]]
-            if link_class not in roadclasses:
-                raise ValueError(f"vehicle kms: link type {link_type} has no road class")
-            road_class = roadclasses[link_class]
-            if road_class.type == "ferry":
-                return 0
-            return road_class.volume_delay_func
-
-        for vehicle_class in vehicle_classes:
-            time_column = "truck_time_iht" if vehicle_class in heavy_classes else "car_time_iht"
-            class_data = data[
-                ["type", "length", time_column, f"{vehicle_class}_vrk_volume"]
-            ].copy()
-            class_data["class"] = vehicle_class
-            class_data["road_type"] = class_data["type"].map(road_type)
-            class_data["veh_km"] = class_data[f"{vehicle_class}_vrk_volume"] * class_data["length"]
-            class_data["veh_hrs"] = (
-                class_data[f"{vehicle_class}_vrk_volume"] * class_data[time_column] / 60
-            )
-            class_results.append(class_data[["class", "road_type", "veh_km", "veh_hrs"]])
-
-        return (
-            pd.concat(class_results)
-            .groupby(["class", "road_type"])[["veh_km", "veh_hrs"]]
-            .sum()
-        )
+        return calculate_vehicle_kms(self.link_volumes)
 
     #@property
     #def noises(self):
@@ -253,38 +301,11 @@ class ScenarioData(object):
 
     @property
     def transit_kms(self):
-        segments = self._read_assignment_layer("TRANSIT_SEGMENT")
-        lines = self._read_assignment_layer("TRANSIT_LINE")[["id", "vehicle"]].rename(
-            columns={"id": "line_id"}
+        return calculate_transit_kms(
+            self._read_assignment_layer("TRANSIT_SEGMENT"),
+            self._read_assignment_layer("TRANSIT_LINE"),
+            self._read_assignment_layer("LINK"),
         )
-        links = self._read_assignment_layer("LINK")[["id", "length"]].rename(
-            columns={"id": "link_id", "length": "link_length"}
-        )
-        volume_columns = [f"transit_voltr_{period}" for period in ("aht", "iht", "it", "pt")]
-        data = (
-            segments[["line", "link", "transit_time", *volume_columns]]
-            .merge(lines, left_on="line", right_on="line_id", how="left")
-            .merge(links, left_on="link", right_on="link_id", how="left")
-        )
-
-        if data["vehicle"].isna().any():
-            raise ValueError("Transit segments are missing a matching transit line vehicle.")
-
-        vehicle_ids = set(data["vehicle"].astype(int))
-        unknown_vehicles = sorted(vehicle_ids - transit_vehicles.keys())
-        if unknown_vehicles:
-            raise ValueError(
-                f"Transit vehicles {unknown_vehicles} are missing from transit_vehicles.")
-        data["vehicle_type"] = data["vehicle"].astype(int).map(
-            lambda vehicle_id: transit_vehicles[vehicle_id]["description"])
-
-        data["volume"] = data[volume_columns].sum(axis=1)
-        if (data["link_length"].isna() & data["volume"].ne(0)).any():
-            raise ValueError("Transit segments with vehicle volume are missing a matching link.")
-
-        data["dist"] = data["volume"] * data["link_length"]
-        data["time"] = data["volume"] * data["transit_time"]
-        return data.groupby("vehicle_type")[["dist", "time"]].sum()
 
     def costs_from(self, time_period, mtx_type, ass_class, zone_id):
         """
