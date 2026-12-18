@@ -43,23 +43,6 @@ class ScenarioComparison(object):
         self.zones = scenario0.zones
         self.zone_ids = scenario0.zone_ids
 
-    def _get_resultdata(self, file_name):
-        """
-        Load and process result data for zones from file.
-
-        Args:
-            file_name (str): Name of the result file to load.
-
-        Returns:
-            pd.DataFrame: Processed DataFrame with combined car mode.
-        """
-        data = self.scenario0._get_result_zonedata(file_name)
-        # Combine car mode
-        car_columns = [col for col in data.columns if "icev" in col]
-        data["icev"] = data[car_columns].sum(axis=1)
-        data = data.drop(car_columns, axis=1)
-        return data
-    
     @property
     def accessibility_abs(self):
         """Absolute difference in accessibility between scenarios."""
@@ -156,7 +139,8 @@ class ScenarioComparison(object):
         data["difference"] = data["cost1"] - data["cost0"]
         return data
     
-    def calc_gains(self, demand0, demand1, cost0, cost1, split=None):
+    @staticmethod
+    def calc_gains(demand0, demand1, cost0, cost1, split=None):
         """Calculate difference in consumer surplus between scen_1 and scen_0.
 
         Matrices are modified in place where possible, so that only a few
@@ -196,7 +180,8 @@ class ScenarioComparison(object):
             gains.append(np.where(split, gains_additional, 0).sum(0))
         return tuple(gains)
 
-    def calc_revenues(self, demand0, demand1, cost0, cost1):
+    @staticmethod
+    def calc_revenues(demand0, demand1, cost0, cost1):
         """Calculate difference in producer revenue between scen_1 and scen_0.
 
         Parameters
