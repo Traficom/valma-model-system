@@ -6,7 +6,7 @@ from tables.exceptions import NoSuchNodeError
 
 from analytics.scenario_data import ScenarioData
 from analytics.readers import read_zonedata
-from parameters.assignment import volume_factors, car_occupancy, long_trip_distance
+from parameters.assignment import volume_factors, car_occupancy
 
 class ScenarioComparison(object):
     """Container for comparing two model scenarios.
@@ -245,15 +245,13 @@ class ScenarioComparison(object):
 
         Car travel time gains are per person (car trips multiplied by
         car_occupancy), other gains and demand columns are per vehicle.
-        Time gains are also split into short and long trips ({class}_time_short_*,
-        {class}_time_long_*) by long_trip_distance of base scenario dist matrix,
-        or beeline if the class has no dist matrix.
 
         Matrices are read one class at a time and released after use, so that
         memory use stays manageable with large zone systems (koko_suomi).
         """
         results = defaultdict(float)
         beeline, zone_numbers = self.scenario0.get_matrix("", "beeline", "all")
+        del beeline
         # Car revenue column exists even without toll matrices, summed over time periods
         results["car_revenue"] = 0
         for time_period in time_periods:
@@ -267,35 +265,19 @@ class ScenarioComparison(object):
                 results[f"{ass_class}_demand0"] += vol_fac * demand0.sum(0)
                 demand1 = self.scenario1.get_matrix(time_period, "demand", ass_class)[0]
                 results[f"{ass_class}_demand1"] += vol_fac * demand1.sum(0)
-                # Long trips by base scenario distance, so both scenarios are split the same way
-                try:
-                    dist = self.scenario0.get_matrix(time_period, "dist", ass_class)[0]
-                except NoSuchNodeError:
-                    dist = beeline
-                long_trips = np.asarray(dist) >= long_trip_distance
-                del dist
                 for mtx_type in ["dist", "time", "cost", "toll_cost"]:
                     try:
                         cost0 = self.scenario0.get_matrix(time_period, mtx_type, ass_class)[0]
                         cost1 = self.scenario1.get_matrix(time_period, mtx_type, ass_class)[0]
                     except NoSuchNodeError:
                         continue
-                    # Gains are linear in demand, so long trip gains are split from the
-                    # same calculation and car occupancy can be applied to the sums
-                    split = long_trips if mtx_type == "time" else None
-                    gains = self.calc_gains(demand0, demand1, cost0, cost1, split)
+                    gains = self.calc_gains(demand0, demand1, cost0, cost1)
                     # Travel time is valued per person, so car passengers are included
                     occupancy = car_occupancy.get(ass_class, 1) if mtx_type == "time" else 1
                     gains_existing, gains_additional = (occupancy * g for g in gains[:2])
                     results[f"{ass_class}_{mtx_type}_existing"] += vol_fac * gains_existing
                     results[f"{ass_class}_{mtx_type}_additional"] += vol_fac * gains_additional
                     results[f"{ass_class}_{mtx_type}"] += vol_fac * (gains_existing + gains_additional)
-                    if mtx_type == "time":
-                        long_existing, long_additional = (occupancy * g for g in gains[2:])
-                        results[f"{ass_class}_time_short_existing"] += vol_fac * (gains_existing - long_existing)
-                        results[f"{ass_class}_time_short_additional"] += vol_fac * (gains_additional - long_additional)
-                        results[f"{ass_class}_time_long_existing"] += vol_fac * long_existing
-                        results[f"{ass_class}_time_long_additional"] += vol_fac * long_additional
                     # Revenues only for suitable classes and mtx types
                     if (ass_class in ["bev", "icev", "phev"] and mtx_type in ["toll_cost"]):
                         car_revenue = self.calc_revenues(demand0, demand1, cost0, cost1)
@@ -304,7 +286,7 @@ class ScenarioComparison(object):
                         transit_revenue = self.calc_revenues(demand0, demand1, cost0, cost1)
                         results["transit_revenue"] += vol_fac * transit_revenue
                     del cost0, cost1, gains
-                del demand0, demand1, long_trips
+                del demand0, demand1
         return pd.DataFrame(results, zone_numbers).sort_index(axis=1)
 
     def cba_network_based(self):

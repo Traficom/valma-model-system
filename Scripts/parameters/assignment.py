@@ -387,10 +387,6 @@ car_occupancy = {
     "phev": 1.62,
 }
 
-# Trips at least this long (km) are valued with long-distance unit values in time gains.
-# Distance is the base scenario dist matrix of the class, or beeline if there is none.
-long_trip_distance = 100
-
 transit_vehicles = {
     1: {"description": "Bus", "mode": "b"},
     2: {"description": "Tram", "mode": "t"},
