@@ -302,7 +302,7 @@ class EmmeAssignmentModel(AssignmentModel):
         # For backward compatibility, to be removed in future versions
         ykr_attr_exists = (self.mod_scenario.network_field(
             "LINK", param.ykr_attr) is not None)
-        ykr_types = ["urban", "rural"] if ykr_attr_exists else ["unknown"]
+        ykr_types = ["urban", "rural", "unknown"] if ykr_attr_exists else ["unknown"]
         road_kms = pandas.concat(
             {ass_class: pandas.concat(
                     {ykr_type: pandas.DataFrame(
