@@ -288,7 +288,7 @@ class ScenarioData(object):
     def municipality_demand(self):
         """Municipality demand results stored in the scenario results folder."""
         return read_other(
-            self._scenario_result_file("aggregated_demand_municipality.txt")
+            self._aggregated_result_file("aggregated_demand_municipality.txt")
         )
 
     @property
