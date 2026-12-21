@@ -107,7 +107,7 @@
         "car_driver": {
             "attraction": {},
             "impedance": {
-                "time": -0.05245
+                "time": -0.05288
             },
             "log": {
                 "attraction_size": 1
@@ -119,7 +119,7 @@
         "car_passenger": {
             "attraction": {},
             "impedance": {
-                "time": -0.04682
+                "time": -0.04654
             },
             "log": {
                 "attraction_size": 1
@@ -133,7 +133,7 @@
                 "within_zone_inf": -1
             },
             "impedance": {
-                "time": -0.01855
+                "time": -0.01774
             },
             "log": {
                 "attraction_size": 1
@@ -144,10 +144,10 @@
         },
         "bike": {
             "attraction": {
-                "density_pop_wrk": -0.000197
+                "density_pop_wrk": -0.000204
             },
             "impedance": {
-                "dist": -0.2708
+                "dist": -0.3598
             },
             "log": {
                 "attraction_size": 1
@@ -159,7 +159,7 @@
         "walk": {
             "attraction": {},
             "impedance": {
-                "dist": -1.059
+                "dist": -1.013
             },
             "log": {
                 "attraction_size": 1
@@ -171,7 +171,7 @@
     },
     "mode_choice": {
         "car_driver": {
-            "constant": -3.01,
+            "constant": -2.913,
             "generation": {},
             "attraction": {},
             "impedance": {},
@@ -179,11 +179,11 @@
                 "logsum": 1
             },
             "individual_dummy": {
-                "wb_business_parent_car_driver_share": 2.556
+                "wb_business_parent_car_driver_share": 2.564
             }
         },
         "car_passenger": {
-            "constant": -3.196,
+            "constant": -3.12,
             "generation": {},
             "attraction": {},
             "impedance": {},
@@ -193,7 +193,7 @@
             "individual_dummy": {}
         },
         "transit": {
-            "constant": -3.109,
+            "constant": -3.2,
             "generation": {},
             "attraction": {},
             "impedance": {},
@@ -203,7 +203,7 @@
             "individual_dummy": {}
         },
         "bike": {
-            "constant": -3.339,
+            "constant": -2.886,
             "generation": {},
             "attraction": {},
             "impedance": {},
@@ -211,7 +211,7 @@
                 "logsum": 1
             },
             "individual_dummy": {
-                "wb_business_parent_bike_share": 2.511
+                "wb_business_parent_bike_share": 2.473
             }
         },
         "walk": {

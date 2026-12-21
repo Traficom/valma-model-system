@@ -60,7 +60,7 @@ class ModelTest(unittest.TestCase):
         # Check that model result does not change
         self.assertAlmostEquals(
             model.mode_share[0]["car_driver"],
-            0.40105743746580164)
+            0.6463765684525831)
         
         print("Model system test done")
 

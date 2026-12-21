@@ -120,12 +120,12 @@
         "car_driver": {
             "attraction": {},
             "impedance": {
-                "time": -0.02927,
-                "cost": -0.05657
+                "time": -0.02973,
+                "cost": -0.05602
             },
             "log": {
                 "attraction_size": 1,
-                "cost": -0.1695
+                "cost": -0.1595
             },
             "attraction_size": {
                 "workplaces": 1
@@ -134,12 +134,12 @@
         "car_passenger": {
             "attraction": { },
             "impedance": {
-                "time": -0.06071,
-                "cost": -0.05657
+                "time": -0.06076,
+                "cost": -0.05602
             },
             "log": {
                 "attraction_size": 1,
-                "cost": -0.1695
+                "cost": -0.1595
             },
             "attraction_size": {
                 "workplaces": 1
@@ -150,12 +150,12 @@
                 "within_zone_inf": -1
             },
             "impedance": {
-                "time": -0.01079,
-                "cost": -0.05657
+                "time": -0.01056,
+                "cost": -0.05602
             },
             "log": {
                 "attraction_size": 1,
-                "cost": -0.1695
+                "cost": -0.1595
             },
             "attraction_size": {
                 "workplaces": 1
@@ -163,10 +163,10 @@
         },
         "bike": {
             "attraction": {
-                "density_pop_wrk": -0.000023
+                "density_pop_wrk": -0.000021
             },
             "impedance": {
-                "dist": -0.1493
+                "dist": -0.1505
             },
             "log": {
                 "attraction_size": 1
@@ -178,7 +178,7 @@
         "walk": {
             "attraction": {},
             "impedance": {
-                "dist": -0.5003
+                "dist": -0.4867
             },
             "log": {
                 "attraction_size": 1
@@ -190,57 +190,57 @@
     },
     "mode_choice": {
         "car_driver": {
-            "constant": -3.616,
+            "constant": -3.706,
             "generation": {},
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.7989
+                "logsum": 0.7368
             },
             "individual_dummy": {
-                "sh_hh2_lic1_cars1": 4.677,
-                "sh_hh2_lic2_cars2": 4.677,
-                "sh_hh1_lic1_cars1": 4.677,
-                "sh_hh2_lic2_cars1": 3.135
+                "sh_hh2_lic1_cars1": 5.1,
+                "sh_hh2_lic2_cars2": 5.1,
+                "sh_hh1_lic1_cars1": 5.1,
+                "sh_hh2_lic2_cars1": 3.425
             }
         },
         "car_passenger": {
-            "constant": -4.582,
+            "constant": -4.623,
             "generation": {},
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.7989
+                "logsum": 0.7368
             },
             "individual_dummy": {
-                "sh_hh2_lic2_cars1": 0.9179,
-                "sh_hh2_lic2_cars2": 0.9179,
-                "sh_hh2_lic1_cars1": 0.9179
+                "sh_hh2_lic2_cars1": 1.019,
+                "sh_hh2_lic2_cars2": 1.019,
+                "sh_hh2_lic1_cars1": 1.019
             }
         },
         "transit": {
-            "constant": -1.946,
+            "constant": -2.079,
             "generation": {
-                "HSL": 1.667,
-                "Tampere": 0.7301,
-                "Turku": 0.4831
+                "HSL": 1.929,
+                "Tampere": 0.892,
+                "Turku": 0.5948
             },
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.7989
+                "logsum": 0.7368
             },
             "individual_dummy": {}
         },
         "bike": {
-            "constant": -1.304,
+            "constant": -1.249,
             "generation": {
-                "Oulu": 0.9162
+                "Oulu": 0.9767
             },
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.7989
+                "logsum": 0.7368
             },
             "individual_dummy": {}
         },
@@ -250,44 +250,44 @@
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.7989
+                "logsum": 0.7368
             },
             "individual_dummy": {}
         },
         "scaling": {
             "car_driver": {
-                "constant": 0.7989,
+                "constant": 0.7368,
                 "individual_dummy": {
-                    "sh_hh2_lic1_cars1": 0.7989,
-                    "sh_hh2_lic2_cars2": 0.7989,
-                    "sh_hh1_lic1_cars1": 0.7989,
-                    "sh_hh2_lic2_cars1": 0.7989
+                    "sh_hh2_lic1_cars1": 0.7368,
+                    "sh_hh2_lic2_cars2": 0.7368,
+                    "sh_hh1_lic1_cars1": 0.7368,
+                    "sh_hh2_lic2_cars1": 0.7368
                 }
             },
             "car_passenger": {
-                "constant": 0.7989,
+                "constant": 0.7368,
                 "individual_dummy": {
-                    "sh_hh2_lic2_cars1": 0.7989,
-                    "sh_hh2_lic2_cars2": 0.7989,
-                    "sh_hh2_lic1_cars1": 0.7989
+                    "sh_hh2_lic2_cars1": 0.7368,
+                    "sh_hh2_lic2_cars2": 0.7368,
+                    "sh_hh2_lic1_cars1": 0.7368
                 }
             },
             "transit": {
-                "constant": 0.7989,
+                "constant": 0.7368,
                 "generation": {
-                    "HSL": 0.7989,
-                    "Tampere": 0.7989,
-                    "Turku": 0.7989
+                    "HSL": 0.7368,
+                    "Tampere": 0.7368,
+                    "Turku": 0.7368
                 }
             },
             "bike": {
-                "constant": 0.7989,
+                "constant": 0.7368,
                 "generation": {
-                    "Oulu": 0.7989
+                    "Oulu": 0.7368
                 }
             },
             "walk": {
-                "constant": 0.7989
+                "constant": 0.7368
             }
         },
         "calibration": {

@@ -111,29 +111,29 @@
         "car_driver": {
             "attraction": {},
             "impedance": {
-                "time": -0.1495
+                "time": -0.1475
             },
             "log": {
                 "attraction_size": 1
             },
             "attraction_size": {
                 "wrk_g": 1,
-                "wrk_r": 1.170347,
-                "wrk_i": 1.493765
+                "wrk_r": 1.171635,
+                "wrk_i": 1.534033
             }
         },
         "car_passenger": {
             "attraction": {},
             "impedance": {
-                "time": -0.1548
+                "time": -0.1597
             },
             "log": {
                 "attraction_size": 1
             },
             "attraction_size": {
                 "wrk_g": 1,
-                "wrk_r": 1.170347,
-                "wrk_i": 1.493765
+                "wrk_r": 1.171635,
+                "wrk_i": 1.534033
             }
         },
         "transit": {
@@ -141,91 +141,91 @@
                 "within_zone_inf": -1
             },
             "impedance": {
-                "time": -0.0317
+                "time": -0.02819
             },
             "log": {
                 "attraction_size": 1
             },
             "attraction_size": {
                 "wrk_g": 1,
-                "wrk_r": 1.170347,
-                "wrk_i": 1.493765
+                "wrk_r": 1.171635,
+                "wrk_i": 1.534033
             }
         },
         "bike": {
             "attraction": {
-                "density_pop_wrk": -0.000108
+                "density_pop_wrk": -0.000109
             },
             "impedance": {
-                "dist": -0.5599
+                "dist": -0.5626
             },
             "log": {
                 "attraction_size": 1
             },
             "attraction_size": {
                 "wrk_g": 1,
-                "wrk_r": 1.170347,
-                "wrk_i": 1.493765
+                "wrk_r": 1.171635,
+                "wrk_i": 1.534033
             }
         },
         "walk": {
             "attraction": {},
             "impedance": {
-                "dist": -1.207
+                "dist": -1.186
             },
             "log": {
                 "attraction_size": 1
             },
             "attraction_size": {
                 "wrk_g": 1,
-                "wrk_r": 1.170347,
-                "wrk_i": 1.493765
+                "wrk_r": 1.171635,
+                "wrk_i": 1.534033
             }
         }
     },
     "mode_choice": {
         "car_driver": {
-            "constant": -5.652,
+            "constant": -7.168,
             "generation": {},
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.8231
+                "logsum": 0.6178
             },
             "individual_dummy": {
-                "wb_other_parent_car_driver_share": 4.79
+                "wb_other_parent_car_driver_share": 6.462
             }
         },
         "car_passenger": {
-            "constant": -3.203,
+            "constant": -3.77,
             "generation": {},
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.8231
+                "logsum": 0.6178
             },
             "individual_dummy": {}
         },
         "transit": {
-            "constant": -5.787,
+            "constant": -7.622,
             "generation": {},
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.8231
+                "logsum": 0.6178
             },
             "individual_dummy": {}
         },
         "bike": {
-            "constant": -6.074,
+            "constant": -7.797,
             "generation": {},
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.8231
+                "logsum": 0.6178
             },
             "individual_dummy": {
-                "wb_other_parent_bike_share": 4.241
+                "wb_other_parent_bike_share": 5.65
             }
         },
         "walk": {
@@ -234,31 +234,31 @@
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.8231
+                "logsum": 0.6178
             },
             "individual_dummy": {}
         },
         "scaling": {
             "car_driver": {
-                "constant": 0.8231,
+                "constant": 0.6178,
                 "individual_dummy": {
-                    "wb_other_parent_car_driver_share": 0.8231
+                    "wb_other_parent_car_driver_share": 0.6178
                 }
             },
             "car_passenger": {
-                "constant": 0.8231
+                "constant": 0.6178
             },
             "transit": {
-                "constant": 0.8231
+                "constant": 0.6178
             },
             "bike": {
-                "constant": 0.8231,
+                "constant": 0.6178,
                 "individual_dummy": {
-                    "wb_other_parent_bike_share": 0.8231
+                    "wb_other_parent_bike_share": 0.6178
                 }
             },
             "walk": {
-                "constant": 0.8231
+                "constant": 0.6178
             }
         },
         "calibration": {

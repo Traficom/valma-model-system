@@ -100,17 +100,17 @@
         "car_driver": {
             "attraction": {},
             "impedance": {
-                "time": -0.01211,
-                "cost": -0.2612
+                "time": -0.01775,
+                "cost": -0.2167
             },
             "log": {
                 "attraction_size": 1,
-                "cost": -0.6731
+                "cost": -0.7002
             },
             "attraction_size": {
                 "students_comprehensive*within_municipality": 1,
-				"students_comprehensive*outside_municipality": 0.343695,
-                "population": 0.034701
+				"students_comprehensive*outside_municipality": 0.349588,
+                "population": 0.035014
             }
         },
         "transit": {
@@ -118,83 +118,83 @@
                 "within_zone_inf": -1
             },
             "impedance": {
-                "time": -0.009896,
-                "cost": -0.2612
+                "time": -0.005806,
+                "cost": -0.2167
             },
             "log": {
                 "attraction_size": 1,
-                "cost": -0.6731
+                "cost": -0.7002
             },
             "attraction_size": {
                 "students_comprehensive*within_municipality": 1,
-				"students_comprehensive*outside_municipality": 0.343695,
-                "population": 0.034701
+				"students_comprehensive*outside_municipality": 0.349588,
+                "population": 0.035014
             }
         },
         "bike": {
             "attraction": {
-                "density_pop_wrk": 0.000002
+                "density_pop_wrk": -0.000007
             },
             "impedance": {
-                "dist": -0.4119
+                "dist": -0.4537
             },
             "log": {
                 "attraction_size": 1
             },
             "attraction_size": {
                 "students_comprehensive*within_municipality": 1,
-				"students_comprehensive*outside_municipality": 0.343695,
-                "population": 0.034701
+				"students_comprehensive*outside_municipality": 0.349588,
+                "population": 0.035014
             }
         },
         "walk": {
             "attraction": {},
             "impedance": {
-                "dist": -0.7095
+                "dist": -0.7116
             },
             "log": {
                 "attraction_size": 1
             },
             "attraction_size": {
                 "students_comprehensive*within_municipality": 1,
-				"students_comprehensive*outside_municipality": 0.343695,
-                "population": 0.034701
+				"students_comprehensive*outside_municipality": 0.349588,
+                "population": 0.035014
             }
         }
     },
     "mode_choice": {
         "car_driver": {
-            "constant": -4.366,
+            "constant": -4.584,
             "generation": {},
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.2902
+                "logsum": 0.2076
             },
             "individual_dummy": {
-                "sh_hh2_lic1_cars1": 8.657,
-                "sh_hh2_lic2_cars2": 8.657,
-                "sh_hh1_lic1_cars1": 8.657,
-                "sh_hh2_lic2_cars1": 7.39
+                "sh_hh2_lic1_cars1": 12.18,
+                "sh_hh2_lic2_cars2": 12.18,
+                "sh_hh1_lic1_cars1": 12.18,
+                "sh_hh2_lic2_cars1": 10.27
             }
         },
         "transit": {
-            "constant": -6.364,
+            "constant": -10.13,
             "generation": {},
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.2902
+                "logsum": 0.2076
             },
             "individual_dummy": {}
         },
         "bike": {
-            "constant": -6.664,
+            "constant": -8.751,
             "generation": {},
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.2902
+                "logsum": 0.2076
             },
             "individual_dummy": {}
         },
@@ -204,28 +204,28 @@
             "attraction": {},
             "impedance": {},
             "log": {
-                "logsum": 0.2902
+                "logsum": 0.2076
             },
             "individual_dummy": {}
         },
         "scaling": {
             "car_driver": {
-                "constant": 0.2902,
+                "constant": 0.2076,
                 "individual_dummy": {
-                    "sh_hh2_lic1_cars1": 0.2902,
-                    "sh_hh2_lic2_cars2": 0.2902,
-                    "sh_hh1_lic1_cars1": 0.2902,
-                    "sh_hh2_lic2_cars1": 0.2902
+                    "sh_hh2_lic1_cars1": 0.2076,
+                    "sh_hh2_lic2_cars2": 0.2076,
+                    "sh_hh1_lic1_cars1": 0.2076,
+                    "sh_hh2_lic2_cars1": 0.2076
                 }
             },
             "transit": {
-                "constant": 0.2902
+                "constant": 0.2076
             },
             "bike": {
-                "constant": 0.2902
+                "constant": 0.2076
             },
             "walk": {
-                "constant": 0.2902
+                "constant": 0.2076
             }
         },
         "calibration": {

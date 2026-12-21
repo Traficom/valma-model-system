@@ -256,10 +256,11 @@ class TravelPurpose(Purpose):
         ozd = self.generation_zone_data
         for mode in day_imp:
             for mtx_type in day_imp[mode]:
-                label = f"{mtx_type}_{mode.split('_')[0]}"
-                if label in ("time_car", "cost_car", "dist_walk", "dist_bike"):
-                    # Get intra-zonal impendances from zone data
-                    numpy.fill_diagonal(day_imp[mode][mtx_type], dzd[label])
+                mtx = day_imp[mode][mtx_type]
+                off_diagonal = mtx.copy()
+                numpy.fill_diagonal(off_diagonal, numpy.inf)
+                diagonal_values = numpy.min(off_diagonal, axis=1) / 2
+                numpy.fill_diagonal(mtx, diagonal_values)
             if "car" in mode:
                 day_imp[mode]["time"] += numpy.asarray(ozd["avg_walk_time"])[:, numpy.newaxis]
                 day_imp[mode]["time"] += numpy.asarray(dzd["avg_park_time"] + dzd["avg_walk_time"])
