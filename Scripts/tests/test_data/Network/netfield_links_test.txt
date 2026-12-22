@@ -11,5 +11,6 @@ t network_fields
 #hinta_iht LINK REAL ''
 #hinta_pt LINK REAL ''
 #hinta_vrk LINK REAL ''
+#ykr_urban_rural LINK STRING ''
 end network_fields
-   inode    jnode  #buslane #traffic_light #car_time_aht #car_time_iht #car_time_it #car_time_pt #car_time_vrk #extra_cost #hinta_aht #hinta_iht #hinta_pt #hinta_vrk
+   inode    jnode  #buslane #traffic_light #car_time_aht #car_time_iht #car_time_it #car_time_pt #car_time_vrk #extra_cost #hinta_aht #hinta_iht #hinta_pt #hinta_vrk #ykr_urban_rural
