@@ -401,6 +401,17 @@ class EmmeAssignmentModel(AssignmentModel):
         else:
             self.assignment_periods[0].calc_transit_cost(fares)
 
+    def del_emme_matrices(self):
+        """Delete matrices in EMME."""
+        try:
+            matrix_ids = [mtx.id for mtx
+                        in self.emme_project.modeller.emmebank.matrices()]
+            for idx in matrix_ids:
+                self.emme_project.modeller.emmebank.delete_matrix(idx)
+            log.info("EMME matrices deleted")
+        except Exception as error:
+            log.error("Error occurred while deleting EMME matrices.", error)
+
     def _extra(self, attr: str) -> str:
         """Add prefix "@" and suffix "_vrk".
 

@@ -134,7 +134,7 @@ class EmmeAssignmentTest(unittest.TestCase):
         demand = numpy.full((ass_model.nr_zones, ass_model.nr_zones), 1.0)
         for mode in ["truck", "freight_train", "ship"]:
             ass_model.freight_network.set_matrix(mode, demand)
-        ass_model.freight_network.save_network_volumes("c1")
+        ass_model.freight_network.save_network_volumes("c1", "commodity_flow")
         ass_model.freight_network.output_traversal_matrix({"freight_train", "ship"},
                                                           self.resultdata.path)
         ass_model.freight_network.read_ship_impedances(is_export=True)
