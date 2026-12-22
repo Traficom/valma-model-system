@@ -14,10 +14,7 @@ from assignment.emme_bindings.emme_project import EmmeProject
 from datahandling.matrixdata import MatrixData
 from datatypes.commodity import (
     DomesticCommodity, ForeignCommodity, create_commodities)
-from utils.freight_utils import (
-    StoreDemand, update_diagonal_cost,
-    write_domestic_leg_summary, write_vehicle_summary
-)
+from utils.freight_utils import update_diagonal_cost, write_vehicle_summary
 from datahandling.traversaldata import transform_traversal_data
 from parameters.commodity import commodity_conversion
 from travel_iteration import DEMAND_MATRIX_FOLDER

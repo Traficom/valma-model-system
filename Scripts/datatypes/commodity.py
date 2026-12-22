@@ -89,12 +89,6 @@ class FreightCommodity(Purpose):
         self.costdata = costdata
         self.empty_share = costdata["truck"]["empty_share"]
         self.truck_fleet = costdata["truck"]["fleet"]
-        areas = ["domestic", "foreign"]
-        self.truck_distributions = {
-            area: dict.fromkeys(truck_classes, 0) for area in areas}
-        for mode, distrib in self.truck_fleet.items():
-            for area in areas:
-                self.truck_distributions[area][truck_fleet[mode]] += distrib[f"{area}_distribution"]
         self.truck_param = costdata["truck"]["param"]
 
     def _transform_road_cost(self, cost: numpy.ndarray, mode: str
@@ -138,45 +132,31 @@ class FreightCommodity(Purpose):
             * distrib[self._truck_distribution]
             for mode, distrib in self.truck_fleet.items())
 
-    def expand_matrix(self, matrix: numpy.ndarray) -> numpy.ndarray:
-        """Expand matrix to all zones in model area.
-
-        Parameters
-        ----------
-        matrix : numpy.ndarray
-            Matrix with only generation and attraction zones
-
-        Returns
-        -------
-        numpy.ndarray
-            Matrix with all zones in model area
-        """
-        nr_all_zones = self.generation_zone_data.all_zone_numbers.size
-        mtx = numpy.zeros([nr_all_zones, nr_all_zones], dtype=numpy.float32)
-        mtx[self.bounds, self.bounds] = matrix
-        return mtx
-
     def calc_vehicles(self, matrix: numpy.ndarray,
                       ass_class: str,
-                      area: str = "domestic") -> numpy.ndarray:
+                      distribution_type: str = "domestic_distribution"
+                      ) -> numpy.ndarray:
         """Calculate vehicle matrix from ton matrix using ton-to-vehicles
         conversion values.
 
         Parameters
         ----------
         matrix : numpy.ndarray
-            ton matrix
+            Ton matrix
         ass_class : str
-            truck assignment class
-        area : str
-            Model area (domestic/foreign)
+            Truck assignment class (truck/trailer_truck...)
+        distribution_type : str
+            Distribution type (domestic_distribution/foreign_distribution)
 
         Returns
         -------
         numpy.ndarray
-            vehicle matrix
+            Vehicle matrix
         """
-        vehicles = (matrix * self.truck_distributions[area][ass_class]
+        truck_distribution = dict.fromkeys(truck_classes, 0)
+        for mode, distrib in self.truck_fleet.items():
+            truck_distribution[truck_fleet[mode]] += distrib[distribution_type]
+        vehicles = (matrix * truck_distribution[ass_class]
                     / self.truck_param[ass_class]["avg_load"] / 365)
         vehicles += vehicles.T * self.empty_share
         return vehicles
@@ -303,7 +283,7 @@ class DomesticCommodity(FreightCommodity):
                 demand["truck"], purpose_imp, iterations)
         self.dist = None
         self.write_zone_summary(demand)
-        tons = {mode: self.expand_matrix(demand[mode]) for mode in demand}
+        tons = {mode: self._expand_matrix(demand[mode]) for mode in demand}
         vehicles = {}
         if "truck" in demand:
             dom_leg_tons = self.calc_trade_mode_share(
@@ -315,9 +295,27 @@ class DomesticCommodity(FreightCommodity):
                     tons["truck"], ass_class)
                 for purpose_tons in dom_leg_tons.values():
                     vehicles[ass_class] += self.calc_vehicles(
-                        self.expand_matrix(purpose_tons["truck"]), ass_class,
-                        area="foreign")
+                        self._expand_matrix(purpose_tons["truck"]), ass_class,
+                        distribution_type="foreign_distribution")
         return tons, vehicles
+
+    def _expand_matrix(self, matrix: numpy.ndarray) -> numpy.ndarray:
+        """Expand matrix to all zones in model area.
+
+        Parameters
+        ----------
+        matrix : numpy.ndarray
+            Matrix with only generation and attraction zones
+
+        Returns
+        -------
+        numpy.ndarray
+            Matrix with all zones in model area
+        """
+        nr_all_zones = self.generation_zone_data.all_zone_numbers.size
+        mtx = numpy.zeros([nr_all_zones, nr_all_zones], dtype=numpy.float32)
+        mtx[self.bounds, self.bounds] = matrix
+        return mtx
 
     def run_logistics_module(self, demand_truck: numpy.ndarray,
                              impedance: numpy.ndarray,
