@@ -146,6 +146,7 @@ class TravelPurpose(Purpose):
         self.park_cost_share = specification["parking_cost_share"]
         self.occupancy = specification["occupancy"]
         self.cost_share = specification["car_cost_sharing"]
+        self.cost_share_access = 0.0
         self.tour_duration = specification.get("tour_duration", {})
         self.mtx_adjustment = mtx_adjustment
         self.generated_tours: Dict[str, numpy.array] = {}
@@ -241,15 +242,20 @@ class TravelPurpose(Purpose):
                 day_imp["car_passenger"]["cost"] *= (self.cost_share
                                             / self.occupancy["car_passenger"])
         for mode in day_imp:
+            if mode in mixed_mode_classes:
+                day_imp[mode]["cost"] = (day_imp[mode]["cost"]
+                                         + day_imp[mode]["park_cost"]
+                                         * self.tour_duration[mode]
+                                         / cost.avg_tour_duration[mode])
             if "vrk" in self.impedance_share[mode] and mode != "walk":
+                if "taxi" in mode:
+                    share = 0.0
+                else:
+                    share = 1.0
                 vot = cost.value_of_time[mode_impedance[mode][0]]
-                day_imp[mode]["gen_cost"] = (day_imp[mode].pop("cost")
+                day_imp[mode]["gen_cost"] = (day_imp[mode].pop("cost") * share
                                              + vot*day_imp[mode].pop("time")/60)
                 log.info(f"Generalized cost calculated for {self.name} {mode}.")
-            if mode in mixed_mode_classes:
-                day_imp[mode]["park_cost"] = (day_imp[mode]["park_cost"]
-                                              * self.tour_duration[mode]
-                                              / cost.avg_tour_duration[mode])
         return day_imp
 
     def _add_destination_impedances(self, day_imp):
