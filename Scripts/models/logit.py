@@ -53,8 +53,24 @@ class LogitModel:
         self.distance_boundary = parameters["distance_boundaries"]
         self.accessibility: Dict[str, pandas.Series] = {}
 
-    def calc_mode_prob(self, impedance: Dict[str, numpy.ndarray]):
-        expsum, mode_exps = self._calc_mode_utils(impedance)
+    def individual_shares(self, *other_models):
+        """Yield household groups used by these models and the remaining share."""
+        dummies = {
+            dummy
+            for model in (self, *other_models)
+            for params in model.mode_choice_param.values()
+            for dummy in params["individual_dummy"]
+        }
+        no_dummy_share = 1.0
+        for dummy in sorted(dummies):
+            share = numpy.asarray(self.generation_zone_data[dummy])
+            no_dummy_share -= share
+            yield dummy, share
+        yield None, no_dummy_share
+
+    def calc_mode_prob(self, impedance: Dict[str, Dict[str, numpy.ndarray]],
+                       dummy: Optional[str] = None):
+        expsum, mode_exps = self._calc_mode_utils(impedance, dummy)
         impedance.clear()
         prob = {mode: divide(mode_exps.pop(mode), expsum).T
             for mode in self.mode_choice_param}

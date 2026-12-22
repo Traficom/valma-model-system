@@ -2,6 +2,7 @@ from __future__ import annotations
 from typing import Dict, Iterator, Optional
 from copy import copy
 from collections import defaultdict
+from contextlib import nullcontext
 import numpy # type: ignore
 import pandas
 
@@ -424,27 +425,38 @@ class TourPurpose(TravelPurpose):
         """
         purpose_impedance = self.transform_impedance(impedance)
 
-        #If the trip is long-distance, calculate unimodal/intermodal
-        # probability split for each main mode
-        if "vrk" in impedance:
-            acc_splits = self._calc_connection_prob(purpose_impedance)
-
-        # Calculate main mode probability after access mode probability
-        # to have access mode logsum as variable
-        prob = self.model.calc_prob(purpose_impedance, is_last_iteration)
+        if "vrk" in impedance and self.intermodals:
+            prob = self._calc_joint_connection_prob(purpose_impedance)
+        else:
+            prob = self.model.calc_prob(purpose_impedance, is_last_iteration)
         log.info(f"Mode and dest probabilities calculated for {self.name}")
-
-        # If the trip is long-distance, calculate joint main mode/access
-        # mode probability for each intermodal class in EMME assignment
-        if "vrk" in impedance:
-            for main_mode, split in acc_splits.items():
-                main_prob = prob[main_mode]
-                for acc_mode in split:
-                    prob[acc_mode] = split[acc_mode] * main_prob
         return prob
 
-    def _calc_connection_prob(self, purpose_impedance):
+    def _calc_joint_connection_prob(self, purpose_impedance):
+        """Combine access and main-mode probabilities within each household group."""
+        if not isinstance(self.model, logit.DestModeModel):
+            raise TypeError("Access-mode choice requires destination-over-mode choice")
+        prob = defaultdict(float)
+        for dummy, share in self.model.individual_shares(
+                *self.connection_models.values()):
+            segment_impedance = dict(purpose_impedance)
+            splits = self._calc_connection_prob(
+                segment_impedance, dummy, save_logsum=dummy is None)
+            main_prob = self.model._calc_prob(
+                segment_impedance, dummy, store_logsum=dummy is None)
+            for mode, mode_prob in main_prob.items():
+                if mode in splits:
+                    for access_mode, access_prob in splits[mode].items():
+                        prob[access_mode] += share * mode_prob * access_prob
+                else:
+                    prob[mode] += share * mode_prob
+        return dict(prob)
+
+    def _calc_connection_prob(self, purpose_impedance, dummy=None,
+                              save_logsum=True):
         """Calculate mode probabilities for connection modes.
+
+        The saved logsum represents the no-dummy reference group.
 
         Parameters
         ----------
@@ -456,6 +468,10 @@ class TourPurpose(TravelPurpose):
                     Type (time/cost/dist)
                 value : numpy.ndarray
                     Impedance (float 2-d matrix)
+        dummy : str or None
+            Household group whose access-mode coefficients are applied.
+        save_logsum : bool
+            Whether to save the reference-group logsum.
 
         Returns
         -------
@@ -470,21 +486,36 @@ class TourPurpose(TravelPurpose):
         """
         acc_splits = {}
         matrixdata = MatrixData(self.resultdata.path / "Matrices")
-        with matrixdata.open(
-                f"logsum_{self.name}", "vrk", list(self.orig_zone_numbers), m='w'
-                ) as mtx:
+        output = (matrixdata.open(
+            f"logsum_{self.name}", "vrk", list(self.orig_zone_numbers), m='w')
+            if save_logsum else nullcontext())
+        with output as mtx:
             for main_mode, acc_modes in self.intermodals.items():
                 mode_impedance = {mode: purpose_impedance.pop(mode)
                     for mode in [main_mode] + acc_modes}
                 if main_mode == "airplane":
                     mode_impedance["airplane_taxi_access"] = mode_impedance["airplane_car_access"]
                 model = self.connection_models[main_mode]
-                prob, logsum = model.calc_mode_prob(mode_impedance)
+                prob, logsum = model.calc_mode_prob(mode_impedance, dummy)
                 if "airplane_taxi_access" in prob:
                     prob["airplane_car_access"] += prob.pop("airplane_taxi_access")
                 acc_splits[main_mode] = prob
                 purpose_impedance[main_mode] = {"logsum": logsum}
-                mtx[main_mode] = logsum
+                if save_logsum:
+                    mtx[main_mode] = logsum
+        return acc_splits
+
+    def _calc_weighted_connection_prob(self, purpose_impedance):
+        """Average access probabilities over household groups for fixed demand."""
+        acc_splits = {mode: defaultdict(float) for mode in self.intermodals}
+        for dummy, share in self.model.individual_shares(
+                *self.connection_models.values()):
+            segment_impedance = dict(purpose_impedance)
+            splits = self._calc_connection_prob(
+                segment_impedance, dummy, save_logsum=dummy is None)
+            for main_mode, modes in splits.items():
+                for mode, probability in modes.items():
+                    acc_splits[main_mode][mode] += share * probability
         return acc_splits
 
     def calc_basic_prob(self, impedance, is_last_iteration):
@@ -732,7 +763,7 @@ class ForeignExternalPurpose(TourPurpose):
         """
         purpose_impedance = self.transform_impedance(impedance)
         # Calculate probabilities for all access modes of the main mode
-        access_mode_probs = self._calc_connection_prob(purpose_impedance)
+        access_mode_probs = self._calc_weighted_connection_prob(purpose_impedance)
         with omx.open_file(self.base_demand_path, "r") as matrix_file:
             base_matrices = {
                 mode: numpy.array(matrix_file[mode]).clip(0.000001, None)
