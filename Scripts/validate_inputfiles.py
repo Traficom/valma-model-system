@@ -68,7 +68,7 @@ def main(args):
             float(cost_data["vehicle_km_cost"][ass_class])
         for ass_class in cost_data["vehicle_hour_cost"]:
             float(cost_data["vehicle_hour_cost"][ass_class])
-        transit_cost = {data.pop("id"): data for data
+        transit_cost = {data.pop("ut1"): data for data
             in cost_data["transit_cost"].values()}
         for operator in transit_cost.values():
             float(operator["firstb_single"])

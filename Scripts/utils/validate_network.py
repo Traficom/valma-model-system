@@ -37,7 +37,7 @@ def validate(network, time_periods=param.time_periods, fares=None):
                     log.error(msg)
                     raise ValueError(msg)
             if fares is not None and line[op_attr] not in fares:
-                msg = f"No transit fares for operator id {int(line[op_attr])}"
+                msg = f"Transit fares not defined for ut{int(line[op_attr])} in cost file"
                 log.error(msg)
                 raise ValueError(msg)
     validate_mode(network, param.main_mode, EMME_AUTO_MODE)
