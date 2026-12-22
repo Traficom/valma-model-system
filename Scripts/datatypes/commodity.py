@@ -9,9 +9,10 @@ from datatypes.purpose import Purpose
 from datahandling.zonedata import FreightZoneData
 from datahandling.resultdata import ResultsData
 from datahandling.matrixdata import read_omx_item
+from utils.freight_utils import write_domestic_leg_summary
 import utils.log as log
 import parameters.zone as param
-from parameters.assignment import truck_fleet
+from parameters.assignment import truck_fleet, truck_classes
 from parameters.commodity import commodity_conversion
 import models.logit as logit
 from models.logistics import (LogisticsModule, TradeRouteModule,
@@ -131,24 +132,32 @@ class FreightCommodity(Purpose):
             * distrib[self._truck_distribution]
             for mode, distrib in self.truck_fleet.items())
 
-    def calc_vehicles(self, matrix: numpy.ndarray, ass_class: str):
+    def calc_vehicles(self, matrix: numpy.ndarray,
+                      ass_class: str,
+                      distribution_type: str = "domestic_distribution"
+                      ) -> numpy.ndarray:
         """Calculate vehicle matrix from ton matrix using ton-to-vehicles
         conversion values.
 
         Parameters
         ----------
         matrix : numpy.ndarray
-            ton matrix
+            Ton matrix
         ass_class : str
-            truck assignment class
+            Truck assignment class (truck/trailer_truck...)
+        distribution_type : str
+            Distribution type (domestic_distribution/foreign_distribution)
 
         Returns
         -------
         numpy.ndarray
-            vehicle matrix
+            Vehicle matrix
         """
-        vehicles = (matrix * self.truck_fleet[ass_class][self._truck_distribution]
-                    / self.truck_param[truck_fleet[ass_class]]["avg_load"] / 365)
+        truck_distribution = dict.fromkeys(truck_classes, 0)
+        for mode, distrib in self.truck_fleet.items():
+            truck_distribution[truck_fleet[mode]] += distrib[distribution_type]
+        vehicles = (matrix * truck_distribution[ass_class]
+                    / self.truck_param[ass_class]["avg_load"] / 365)
         vehicles += vehicles.T * self.empty_share
         return vehicles
 
@@ -234,7 +243,10 @@ class DomesticCommodity(FreightCommodity):
             "aux_cost": aux_cost,
         }
 
-    def calc_traffic(self, impedance: dict, iterations: int = 0):
+    def calc_traffic(self, impedance: dict,
+                     trade_demand: dict,
+                     fin_border_ids: list,
+                     iterations: int = 0):
         """Calculate freight traffic matrix.
 
         Parameters
@@ -242,6 +254,10 @@ class DomesticCommodity(FreightCommodity):
         impedance : dict
             Mode (truck/train/...) : dict
                 Type (time/dist/toll_cost/canal_cost) : numpy 2d matrix
+        trade_demand : dict
+            Trade demand for each commodity
+        fin_border_ids : list
+            IDs of final border zones
         iterations : int (default: 0)
             Number of times logistics module is run
 
@@ -250,7 +266,12 @@ class DomesticCommodity(FreightCommodity):
         dict
             Mode (truck/train/...) : calculated demand (numpy 2d matrix)
         """
-        costs = self.calc_costs(impedance)
+        purpose_imp = {}
+        for ass_class in impedance:
+                purpose_imp[ass_class] = {}
+                for mtx_type, mtx in impedance[ass_class].items():
+                    purpose_imp[ass_class][mtx_type] = mtx[self.bounds, self.bounds]
+        costs = self.calc_costs(purpose_imp)
         self.dist = costs[self.modes[0]]["cost"]
         nr_zones = self.attraction_zone_data.nr_zones
         probs = self.model.calc_prob(costs)
@@ -259,9 +280,42 @@ class DomesticCommodity(FreightCommodity):
         demand = {mode: (probs.pop(mode) * generation).T for mode in self.modes}
         if self.route_params and iterations > 0:
             demand["truck"], _ = self.run_logistics_module(
-                demand["truck"], impedance, iterations)
+                demand["truck"], purpose_imp, iterations)
         self.dist = None
-        return demand
+        self.write_zone_summary(demand)
+        tons = {mode: self._expand_matrix(demand[mode]) for mode in demand}
+        vehicles = {}
+        if "truck" in demand:
+            dom_leg_tons = self.calc_trade_mode_share(
+                demand, trade_demand, fin_border_ids)
+            write_domestic_leg_summary(
+                dom_leg_tons, purpose_imp, self.resultdata)
+            for ass_class in truck_classes:
+                vehicles[ass_class] = self.calc_vehicles(
+                    tons["truck"], ass_class)
+                for purpose_tons in dom_leg_tons.values():
+                    vehicles[ass_class] += self.calc_vehicles(
+                        self._expand_matrix(purpose_tons["truck"]), ass_class,
+                        distribution_type="foreign_distribution")
+        return tons, vehicles
+
+    def _expand_matrix(self, matrix: numpy.ndarray) -> numpy.ndarray:
+        """Expand matrix to all zones in model area.
+
+        Parameters
+        ----------
+        matrix : numpy.ndarray
+            Matrix with only generation and attraction zones
+
+        Returns
+        -------
+        numpy.ndarray
+            Matrix with all zones in model area
+        """
+        nr_all_zones = self.generation_zone_data.all_zone_numbers.size
+        mtx = numpy.zeros([nr_all_zones, nr_all_zones], dtype=numpy.float32)
+        mtx[self.bounds, self.bounds] = matrix
+        return mtx
 
     def run_logistics_module(self, demand_truck: numpy.ndarray,
                              impedance: numpy.ndarray,

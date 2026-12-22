@@ -14,10 +14,7 @@ from assignment.emme_bindings.emme_project import EmmeProject
 from datahandling.matrixdata import MatrixData
 from datatypes.commodity import (
     DomesticCommodity, ForeignCommodity, create_commodities)
-from utils.freight_utils import (
-    StoreDemand, update_diagonal_cost,
-    write_domestic_leg_summary, write_vehicle_summary
-)
+from utils.freight_utils import update_diagonal_cost, write_vehicle_summary
 from datahandling.traversaldata import transform_traversal_data
 from parameters.commodity import commodity_conversion
 from travel_iteration import DEMAND_MATRIX_FOLDER
@@ -69,18 +66,17 @@ def main(args):
     resultdata.flush()
     fin_border_ids = list(marine_export[1].values())
 
-    # Prepare domestic model by splicing impedances, adding common dist key
-    # and initializing final demand matrix 
+    # TODO: Move dist matrix formation to assignment model
     for ass_class in list(impedance):
-        for mtx_type, mtx in impedance[ass_class].items():
-            impedance[ass_class][mtx_type] = mtx[:zonedata.nr_zones, :zonedata.nr_zones]
         if ass_class in param.freight_modes:
             impedance[ass_class]["dist"] = sum(
                 mtx for key, mtx in impedance[ass_class].items()
                 if key.startswith("dist_"))
-    total_vehicles = {mode: numpy.zeros([zonedata.nr_zones, zonedata.nr_zones], dtype="float32")
+    zone_numbers = zonedata.all_zone_numbers
+    nr_zones = zone_numbers.size
+    total_vehicles = {mode: numpy.zeros([nr_zones, nr_zones], dtype="float32")
                       for mode in param.truck_classes}
-    total_tons = {mode: numpy.zeros([zonedata.nr_zones, zonedata.nr_zones], dtype="float32")
+    total_tons = {mode: numpy.zeros([nr_zones, nr_zones], dtype="float32")
                   for mode in param.freight_modes}
     
     commodities: dict[str, DomesticCommodity] = create_commodities(
@@ -88,43 +84,48 @@ def main(args):
     # Run domestic demand calculation
     for commodity in commodities.values():
         log.info(f"Calculating demand for purpose: {commodity.name}")
-        demand = commodity.calc_traffic(impedance, args.logistics_iterations)
-        for mode in demand:
+        tons, vehicles = commodity.calc_traffic(
+            impedance, trade_demand, fin_border_ids, args.logistics_iterations)
+        for ass_class in vehicles:
+            total_vehicles[ass_class] += vehicles[ass_class]
+        for mode, mtx in tons.items():
+            ass_model.freight_network.set_matrix(mode, mtx)
             if mode in total_tons:
-                total_tons[mode] += demand[mode]
-            omx_filename = ("freight_demand_tons" if commodity.name
-                            in args.specify_commodity_names else "")
-            store_demand.store(mode, demand[mode], omx_filename, commodity.name)
+                total_tons[mode] += mtx
+            if commodity.name in args.specify_commodity_names:
+                with resultmatrices.open(
+                        "freight_commodity", "tons", zone_numbers, m='a'
+                        ) as omx_file:
+                    omx_file[f"{commodity.name}_{mode}"] = mtx
         if commodity.name in args.specify_commodity_names:
             ass_model.freight_network.save_network_volumes(commodity.name)
         # Calc aux tons
-        ass_model.freight_network.output_traversal_matrix(set(demand), resultdata.path)
-        aux_demand = transform_traversal_data(resultdata.path, zonedata.zone_numbers)
-        if "truck" in demand:
+        ass_model.freight_network.output_traversal_matrix(
+            set(tons), resultdata.path)
+        aux_demand = transform_traversal_data(
+            resultdata.path, zone_numbers)
+        if "truck" in vehicles:
             # transform tons to vehicles
-            domestic_tons = demand["truck"] + sum(aux_demand.values())
-            dom_leg_tons = commodity.calc_trade_mode_share(
-                demand, trade_demand, fin_border_ids)
-            for mode in commodity.truck_fleet:
-                ass_class = param.truck_fleet[mode]
-                total_vehicles[ass_class] += commodity.calc_vehicles(domestic_tons, mode)
-                for foreign_purpose in dom_leg_tons:
-                    total_vehicles[ass_class] += foreign_commodities[foreign_purpose].calc_vehicles(
-                        dom_leg_tons[foreign_purpose]["truck"], mode)
-            write_domestic_leg_summary(dom_leg_tons, impedance, resultdata)
-        commodity.write_summary(demand, aux_demand, impedance)
-        commodity.write_zone_summary(demand)
+            aux_tons = sum(aux_demand.values())
+            for ass_class in param.truck_classes:
+                total_vehicles[ass_class] += commodity.calc_vehicles(
+                    aux_tons, ass_class)
+        commodity.write_summary(tons, aux_demand, impedance)
     write_vehicle_summary(total_vehicles, impedance, resultdata)
     resultdata.flush()
     
     log.info("Performing end assigment for vehicles")
-    for ass_class, vehicle_mtx in total_vehicles.items():
-        vehicle_mtx *= param.truck_expansion_factors[ass_class]
-        store_demand.store(ass_class, vehicle_mtx, "freight_demand")
+    with resultmatrices.open("demand", "vrk", zone_numbers, m='w') as omx_file:
+        for ass_class, vehicle_mtx in total_vehicles.items():
+            vehicle_mtx *= param.truck_expansion_factors[ass_class]
+            ass_model.freight_network.set_matrix(ass_class, vehicle_mtx)
+            omx_file[ass_class] = vehicle_mtx
     ass_model.freight_network._assign_trucks()
     log.info("Performing end assigment for tons")
-    for ass_class in param.freight_modes:
-        store_demand.store(ass_class, total_tons[ass_class], "freight_tons")
+    with resultmatrices.open("freight", "tons", zone_numbers, m='w') as omx_file:
+        for ass_class, ton_mtx in total_tons.items():
+            ass_model.freight_network.set_matrix(ass_class, ton_mtx)
+            omx_file[ass_class] = ton_mtx
     ass_model.freight_network.save_network_volumes("tons")
     log.info("Simulation ready.")
 
