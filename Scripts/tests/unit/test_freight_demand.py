@@ -96,9 +96,14 @@ class FreightModelTest(unittest.TestCase):
 
             # Calculate test vehicles
             aux_demand = {
-                mode: numpy.ones_like(impedance["truck"]["cost"])
-                for mode in tons if mode != "truck"
-            }
+                mode: numpy.zeros((nr_zones, nr_zones), dtype="float32")
+                for mode in tons if mode != "truck"}
+            for mtx in aux_demand.values():
+                mtx[:zonedata.nr_zones, :zonedata.nr_zones] = 1
+            aux_tons = sum(aux_demand.values())
+            for ass_class in param.truck_classes:
+                vehicles[ass_class] += commodity.calc_vehicles(
+                    aux_tons, ass_class)
             self._assert_calc_vehicle_results(vehicles, commodity.name)
             commodity.write_summary(tons, aux_demand, impedance)
             
@@ -166,10 +171,10 @@ class FreightModelTest(unittest.TestCase):
 
     def _assert_calc_vehicle_results(self, vehicles, purpose_name):
         if purpose_name == "kemlaa":
-            self.assertAlmostEqual(numpy.sum(vehicles["truck"]), 1.7892411, places=3)
-            self.assertAlmostEqual(numpy.sum(vehicles["semi_trailer"]), 0.9026222, places=3)
-            self.assertAlmostEqual(numpy.sum(vehicles["trailer_truck"]), 0.93038845, places=3)
+            self.assertAlmostEqual(numpy.sum(vehicles["truck"]), 2.0460904, places=3)
+            self.assertAlmostEqual(numpy.sum(vehicles["semi_trailer"]), 1.025827815, places=3)
+            self.assertAlmostEqual(numpy.sum(vehicles["trailer_truck"]), 1.064928492, places=3)
         elif purpose_name == "kummuo":
-            self.assertAlmostEqual(numpy.sum(vehicles["truck"]), 2.167613, places=3)
-            self.assertAlmostEqual(numpy.sum(vehicles["semi_trailer"]), 1.0841198, places=3)
-            self.assertAlmostEqual(numpy.sum(vehicles["trailer_truck"]), 1.1285832, places=3)
+            self.assertAlmostEqual(numpy.sum(vehicles["truck"]), 2.4244622, places=3)
+            self.assertAlmostEqual(numpy.sum(vehicles["semi_trailer"]), 1.207325275, places=3)
+            self.assertAlmostEqual(numpy.sum(vehicles["trailer_truck"]), 1.263123292, places=3)
