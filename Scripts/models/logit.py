@@ -69,7 +69,7 @@ class LogitModel:
             utility += beta * impedance[var]
         for var, beta in params["log"].items():
             if beta < 0:
-                utility += beta * log(impedance[var] + 1)
+                utility += beta * log(impedance[var] + 0.001)
             else:
                 utility += beta * log(impedance[var])
         exps = numpy.exp(utility)
