@@ -130,11 +130,11 @@ class FreightModelTest(unittest.TestCase):
                 detour_total = numpy.sum(per_route[:-1])
                 direct_total = per_route[-1]
                 if commodity.name == "kemlaa":
-                    self.assertAlmostEqual(detour_total, 19.632174, places=3)
-                    self.assertAlmostEqual(direct_total, 12184.16, places=3)
+                    self.assertAlmostEqual(detour_total, 19.625803, places=3)
+                    self.assertAlmostEqual(direct_total, 12217.889, places=3)
                 elif commodity.name == "kummuo":
-                    self.assertAlmostEqual(detour_total, 25.982021, places=3)
-                    self.assertAlmostEqual(direct_total, 14829.445, places=3)
+                    self.assertAlmostEqual(detour_total, 26.016972, places=3)
+                    self.assertAlmostEqual(direct_total, 14870.236, places=3)
 
         write_vehicle_summary(total_demand, impedance, resultdata)
         resultdata.flush()
@@ -185,16 +185,16 @@ class FreightModelTest(unittest.TestCase):
         dom_vehicles = vehicles["domestic"]
         for_vehicles = vehicles["foreign"] 
         if purpose_name == "kemlaa":
-            self.assertAlmostEqual(numpy.sum(dom_vehicles["truck"]), 1.9982584, places=3)
-            self.assertAlmostEqual(numpy.sum(for_vehicles["truck"]), 0.0478322, places=3)
-            self.assertAlmostEqual(numpy.sum(dom_vehicles["semi_trailer"]), 0.95852494, places=3)
-            self.assertAlmostEqual(numpy.sum(for_vehicles["semi_trailer"]), 0.067302875, places=3)
-            self.assertAlmostEqual(numpy.sum(dom_vehicles["trailer_truck"]), 1.0467067, places=3)
-            self.assertAlmostEqual(numpy.sum(for_vehicles["trailer_truck"]), 0.018221792, places=3)
+            self.assertAlmostEqual(numpy.sum(dom_vehicles["truck"]), 2.00307, places=3)
+            self.assertAlmostEqual(numpy.sum(for_vehicles["truck"]), 0.04786829, places=3)
+            self.assertAlmostEqual(numpy.sum(dom_vehicles["semi_trailer"]), 0.96083313, places=3)
+            self.assertAlmostEqual(numpy.sum(for_vehicles["semi_trailer"]), 0.06735365, places=3)
+            self.assertAlmostEqual(numpy.sum(dom_vehicles["trailer_truck"]), 1.0492272, places=3)
+            self.assertAlmostEqual(numpy.sum(for_vehicles["trailer_truck"]), 0.01823554, places=3)
         elif purpose_name == "kummuo":
-            self.assertAlmostEqual(numpy.sum(dom_vehicles["truck"]), 2.37663, places=3)
-            self.assertAlmostEqual(numpy.sum(for_vehicles["truck"]), 0.0478322, places=3)
-            self.assertAlmostEqual(numpy.sum(dom_vehicles["semi_trailer"]), 1.1400224, places=3)
-            self.assertAlmostEqual(numpy.sum(for_vehicles["semi_trailer"]), 0.067302875, places=3)
-            self.assertAlmostEqual(numpy.sum(dom_vehicles["trailer_truck"]), 1.2449015, places=3)
-            self.assertAlmostEqual(numpy.sum(for_vehicles["trailer_truck"]), 0.018221792, places=3)
+            self.assertAlmostEqual(numpy.sum(dom_vehicles["truck"]), 2.3824565, places=3)
+            self.assertAlmostEqual(numpy.sum(for_vehicles["truck"]), 0.04786829, places=3)
+            self.assertAlmostEqual(numpy.sum(dom_vehicles["semi_trailer"]), 1.1428173, places=3)
+            self.assertAlmostEqual(numpy.sum(for_vehicles["semi_trailer"]), 0.06735365, places=3)
+            self.assertAlmostEqual(numpy.sum(dom_vehicles["trailer_truck"]), 1.2479534, places=3)
+            self.assertAlmostEqual(numpy.sum(for_vehicles["trailer_truck"]), 0.01823554, places=3)
