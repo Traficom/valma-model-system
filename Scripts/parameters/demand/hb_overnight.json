@@ -155,75 +155,75 @@
             "impedance": {},
             "log": {
                 "attraction_size": 1,
-                "logsum": 0.8298
+                "logsum": 0.8403
             },
             "attraction_size": {
                 "area_leisure_buildings": 1,
-                "wrk_i": 41.595833,
-                "age_7_17": 0.337902,
-                "age_18_29": 0.337902,
-                "age_30_49": 0.337902,
-                "age_50_64": 6.134938,
-                "age_65_99": 6.134938
+                "wrk_i": 42.478582,
+                "age_7_17": 0.342323,
+                "age_18_29": 0.342323,
+                "age_30_49": 0.342323,
+                "age_50_64": 6.16569,
+                "age_65_99": 6.16569
             }
         }
     },
     "mode_choice": {
         "car_driver": {
-            "constant": -5.569,
+            "constant": -5.399,
             "generation": {},
             "attraction": {
                 "within_zone_inf": -1,
-                "Lappi": 1.193,
-                "beeline": 0.002086
+                "Lappi": 1.178,
+                "beeline": 0.001918
             },
             "impedance": {
-                "gen_cost": -0.007516
+                "gen_cost": -0.008305
             },
             "log": {
-                "gen_cost": -1.494
+                "gen_cost": -1.443
             },
             "individual_dummy": {
-                "sh_hh2_lic1_cars1": 3.383,
-                "sh_hh2_lic2_cars2": 3.383,
-                "sh_hh1_lic1_cars1": 3.383,
-                "sh_hh2_lic2_cars1": 3.318
+                "sh_hh2_lic1_cars1": 3.382,
+                "sh_hh2_lic2_cars2": 3.382,
+                "sh_hh1_lic1_cars1": 3.382,
+                "sh_hh2_lic2_cars1": 3.317
             }
         },
         "car_passenger": {
-            "constant": -4.371,
+            "constant": -4.232,
             "generation": {},
             "attraction": {
                 "within_zone_inf": -1,
-                "Lappi": 1.193,
-                "beeline": 0.002086
+                "Lappi": 1.178,
+                "beeline": 0.001918
             },
             "impedance": {
-                "gen_cost": -0.007896
+                "gen_cost": -0.008866
             },
             "log": {
-                "gen_cost": -1.608
+                "gen_cost": -1.559
             },
             "individual_dummy": {
-                "sh_hh2_lic2_cars1": 1.745,
-                "sh_hh2_lic2_cars2": 1.745,
-                "sh_hh2_lic1_cars1": 1.745
+                "sh_hh2_lic2_cars1": 1.744,
+                "sh_hh2_lic2_cars2": 1.744,
+                "sh_hh2_lic1_cars1": 1.744
             }
         },
         "transit": {
-            "constant": -1.382,
+            "constant": -1.285,
             "generation": {
-                "HSL": 0.3546,
-                "Tampere": 0.249,
-                "Turku": 0.1852
+                "HSL": 0.3645,
+                "Tampere": 0.255,
+                "Turku": 0.1853
             },
             "attraction": {
                 "within_zone_inf": -1,
-                "Lappi": 1.193,
-                "beeline": 0.002086
+                "Lappi": 1.178,
+                "beeline": 0.001918
             },
             "impedance": {
-                "logsum": 0.899
+                "logsum": 0.8617
             },
             "log": {},
             "individual_dummy": {}
@@ -233,27 +233,27 @@
             "generation": {},
             "attraction": {
                 "within_zone_inf": -1,
-                "Lappi": 1.193,
-                "beeline": 0.002086
+                "Lappi": 1.178,
+                "beeline": 0.001918
             },
             "impedance": {
-                "logsum": 0.899
+                "logsum": 0.8617
             },
             "log": {},
             "individual_dummy": {}
         },
         "walk": {
-            "constant": -4.521,
+            "constant": -4.065,
             "generation": {
-                "Oulu": 0.8009
+                "Oulu": 0.7941
             },
             "attraction": {
                 "within_zone_inf": -1,
-                "Lappi": 1.193,
-                "beeline": 0.002086
+                "Lappi": 1.178,
+                "beeline": 0.001918
             },
             "impedance": {
-                "dist": -0.2223
+                "dist": -0.2206
             },
             "log": {},
             "individual_dummy": {}
@@ -286,52 +286,52 @@
                     "gen_cost": -0.005242
                 },
                 "log": {
-                    "gen_cost": -2.349
+                    "gen_cost": -2.132
                 },
                 "individual_dummy": {}
             },
             "airplane_car_access": {
-                "constant": -4.2841,
+                "constant": -4.7641,
                 "generation": {},
                 "attraction": {},
                 "impedance": {
                     "gen_cost": -0.005242
                 },
                 "log": {
-                    "gen_cost": -2.349
+                    "gen_cost": -2.132
                 },
                 "individual_dummy": {
-                    "sh_hh2_lic1_cars1": 4.0681,
-                    "sh_hh2_lic2_cars2": 4.0681,
-                    "sh_hh1_lic1_cars1": 4.0681,
-                    "sh_hh2_lic2_cars1": 3.2221
+                    "sh_hh2_lic1_cars1": 4.5061,
+                    "sh_hh2_lic2_cars2": 4.5061,
+                    "sh_hh1_lic1_cars1": 4.5061,
+                    "sh_hh2_lic2_cars1": 3.3491
                 }
             },
             "airplane_taxi_access": {
-                "constant": -5.1371,
+                "constant": -3.4261,
                 "generation": {},
                 "attraction": {},
                 "impedance": {
                     "gen_cost": -0.005242
                 },
                 "log": {
-                    "gen_cost": -2.349
+                    "gen_cost": -2.132
                 },
                 "individual_dummy": {
-                    "sh_hh2_lic2_cars1": 1.7011,
-                    "sh_hh2_lic2_cars2": 1.7011,
-                    "sh_hh2_lic1_cars1": 1.7011
+                    "sh_hh2_lic2_cars1": 1.6811,
+                    "sh_hh2_lic2_cars2": 1.6811,
+                    "sh_hh2_lic1_cars1": 1.6811
                 }
             },
             "airplane_car_egress": {
-                "constant": -2.175,
+                "constant": -2.365,
                 "generation": {},
                 "attraction": {},
                 "impedance": {
                     "gen_cost": -0.005242
                 },
                 "log": {
-                    "gen_cost": -2.349
+                    "gen_cost": -2.132
                 },
                 "individual_dummy": {}
             }
@@ -345,52 +345,52 @@
                     "gen_cost": -0.005242
                 },
                 "log": {
-                    "gen_cost": -2.349
+                    "gen_cost": -2.132
                 },
                 "individual_dummy": {}
             },
             "transit_car_access": {
-                "constant": -4.2841,
+                "constant": -4.7641,
                 "generation": {},
                 "attraction": {},
                 "impedance": {
                     "gen_cost": -0.005242
                 },
                 "log": {
-                    "gen_cost": -2.349
+                    "gen_cost": -2.132
                 },
                 "individual_dummy": {
-                    "sh_hh2_lic1_cars1": 4.0681,
-                    "sh_hh2_lic2_cars2": 4.0681,
-                    "sh_hh1_lic1_cars1": 4.0681,
-                    "sh_hh2_lic2_cars1": 3.2221
+                    "sh_hh2_lic1_cars1": 4.5061,
+                    "sh_hh2_lic2_cars2": 4.5061,
+                    "sh_hh1_lic1_cars1": 4.5061,
+                    "sh_hh2_lic2_cars1": 3.3491
                 }
             },
             "transit_taxi_access": {
-                "constant": -5.1371,
+                "constant": -3.4261,
                 "generation": {},
                 "attraction": {},
                 "impedance": {
                     "gen_cost": -0.005242
                 },
                 "log": {
-                    "gen_cost": -2.349
+                    "gen_cost": -2.132
                 },
                 "individual_dummy": {
-                    "sh_hh2_lic2_cars1": 1.7011,
-                    "sh_hh2_lic2_cars2": 1.7011,
-                    "sh_hh2_lic1_cars1": 1.7011
+                    "sh_hh2_lic2_cars1": 1.6811,
+                    "sh_hh2_lic2_cars2": 1.6811,
+                    "sh_hh2_lic1_cars1": 1.6811
                 }
             },
             "transit_taxi_egress": {
-                "constant": -2.175,
+                "constant": -2.365,
                 "generation": {},
                 "attraction": {},
                 "impedance": {
                     "gen_cost": -0.005242
                 },
                 "log": {
-                    "gen_cost": -2.349
+                    "gen_cost": -2.132
                 },
                 "individual_dummy": {}
             }
