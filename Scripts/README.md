@@ -10,6 +10,25 @@ If you run `python valma_travel.py` without parameters,
 all parameters will be taken from `dev-config.json`,
 which can be used to setup the model run in advance.
 
+## Archiving a scenario
+
+`valma_archive_scenario.py` collects a finished scenario into
+`RESULT_DATA_FOLDER\\SCENARIO_NAME.zip`, overwriting an earlier archive.
+For example,
+`python valma_archive_scenario.py --scenario-name your_scenario --result-data-folder your_project_folder`.
+Both `--scenario-name` and `--result-data-folder` must be given on command line.
+
+The archive contains:
+
+- the zone data and cost data files
+- `runtime_params.json` and log files from the scenario result folder
+- the EMME scenarios
+
+Input file paths, `SUBMODEL`, `EMME_PROJECT_FILE`, `FIRST_SCENARIO_ID` and
+`DO_NOT_USE_EMME` are read from the scenario's `runtime_params.json`,
+but can be overridden from command line.
+Exporting the EMME scenario requires running the script with EMME Python.
+
 ## Configuring the model run with json
 
 ### `LOG_LEVEL`
