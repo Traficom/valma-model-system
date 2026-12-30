@@ -13,25 +13,22 @@ which can be used to setup the model run in advance.
 ## Archiving a scenario
 
 `valma_archive_scenario.py` collects a finished scenario into
-`RESULT_DATA_FOLDER\\SCENARIO_NAME.zip`, overwriting an earlier archive.
-For example,
-`python valma_archive_scenario.py --scenario-name your_scenario --result-data-folder your_project_folder`.
-Both `--scenario-name` and `--result-data-folder` must be given on command line.
+`RESULT_DATA_FOLDER\\SCENARIO_NAME.zip`.
+Arguments `--scenario-name`, `--result-data-folder` and `--log-numbers` must be given when running.
+
+`--log-numbers` chooses the model runs based on log files.
 
 The archive contains:
 
-- the zone data and cost data files of all model runs
-- `runtime_params_<run>.json` and log files from the scenario result folder
-- the EMME scenarios of all model runs, under
+- the chosen log files
+- the zone data and cost data files of these model runs
+- the EMME scenarios of these model runs, under
   `emme_scenarios\<run>\<scenario title>`
 
-Each model run saves its settings in `runtime_params_<run>.json`, where
 `<run>` is the submodel name, `business_and_overnight` (long-distance run),
-`freight` or `cars`. A repeated run replaces the file.
-The archive script reads all of these files, including those of runs
-which are no longer relevant, so delete such files before archiving.
+`freight` or `cars`.
 An EMME scenario used by several runs is exported only once,
-under the run name which is first alphabetically.
+under the run whose log number is given first.
 `--emme-project-file` can be given if the EMME project has been moved.
 Exporting the EMME scenarios requires running the script with EMME Python.
 

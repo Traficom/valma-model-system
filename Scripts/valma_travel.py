@@ -357,10 +357,10 @@ if __name__ == "__main__":
     log.debug('sys.version_info=' + str(sys.version_info[0]))
     log.debug('sys.path=' + str(sys.path))
     log.debug(utils.config.dump(args_dict))
-    utils.config.write_runtime_params(
-        args_dict,
-        BUSINESS_AND_OVERNIGHT_FOLDER
-        if args.long_dist_demand_forecast == "calc" else args.submodel)
+    run_name = (BUSINESS_AND_OVERNIGHT_FOLDER
+                if args.long_dist_demand_forecast == "calc" else args.submodel)
+    log.write_run_params(
+        utils.config.dump({**args_dict, "run_name": run_name}))
 
     if sys.version_info.major == 3:
         main(args)

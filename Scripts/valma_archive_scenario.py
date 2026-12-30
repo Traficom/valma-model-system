@@ -1,4 +1,5 @@
 from argparse import ArgumentParser
+import json
 import re
 import sys
 from pathlib import Path
@@ -13,9 +14,14 @@ from parameters.version import VALMA_VERSION, git_provenance
 
 def main(args):
     result_data_folder = Path(args.result_data_folder, args.scenario_name)
-    params_files = sorted(result_data_folder.glob("runtime_params_*.json"))
-    runs = {path.stem.replace("runtime_params_", "", 1):
-            utils.config.read_from_file(path) for path in params_files}
+    log_files = [result_data_folder / name for name in args.log_files]
+    runs = {}
+    for log_file in log_files:
+        run = read_run_params(log_file)
+        if run["RUN_NAME"] in runs:
+            raise ValueError(
+                f"Several log files are from model run {run['RUN_NAME']}.")
+        runs[run["RUN_NAME"]] = run
     log.info("Archiving model runs: " + ", ".join(runs))
     input_files = get_input_files(runs)
 
@@ -24,7 +30,7 @@ def main(args):
     # archive can be moved in place without destroying an existing
     # archive if something fails
     with TemporaryDirectory(dir=args.result_data_folder) as temp_dir:
-        files = {**input_files, **{path.name: path for path in params_files}}
+        files = {**input_files, **{path.name: path for path in log_files}}
         emme_runs = {name: run for name, run in runs.items()
                      if not (args.do_not_use_emme or run["DO_NOT_USE_EMME"])}
         if emme_runs:
@@ -35,15 +41,35 @@ def main(args):
                 if path.is_file():
                     files[path.relative_to(temp_dir).as_posix()] = path
         log.info(f"Creating archive {archive_path}")
-        # Includes also rotated log files
-        for path in result_data_folder.glob("*.log*"):
-            files[path.name] = path
         temp_archive_path = Path(temp_dir, archive_path.name)
         with ZipFile(temp_archive_path, 'w', ZIP_DEFLATED) as archive:
             for name, path in files.items():
                 archive.write(path, name)
         temp_archive_path.replace(archive_path)
     log.info(f"Archive saved to {archive_path}")
+
+
+def read_run_params(log_file: Path) -> dict:
+    """Read parameters of a model run from its log file.
+
+    Parameters
+    ----------
+    log_file : Path
+        Log file of one model run
+
+    Returns
+    -------
+    dict
+        Parameters of model run
+    """
+    text = log_file.read_text(encoding="utf-8", errors="replace")
+    start = text.find(log.RUN_PARAMS_MARKER)
+    if start < 0:
+        raise ValueError(f"No run parameters in log file '{log_file.name}'.")
+    # Log entries continue after the parameters
+    params, _ = json.JSONDecoder().raw_decode(
+        text, start + len(log.RUN_PARAMS_MARKER))
+    return utils.config.create_config(params)
 
 
 def get_input_files(runs: dict) -> dict:
@@ -192,17 +218,26 @@ if __name__ == "__main__":
         required=True,
         help="Path to project folder where result data is saved to.")
     parser.add_argument(
+        "--log-numbers",
+        type=int,
+        nargs="+",
+        required=True,
+        help="Logs of the model runs to archive, one for each run. 0 is the latest log.")
+    parser.add_argument(
         "--emme-project-file",
         type=str,
         help="Filepath to .emp EMME-project-file, if moved after model runs")
     # valma_travel.py parameters not relevant for archiving are allowed
     args, ignored_args = parser.parse_known_args()
 
+    # Checked before logging, which would create the scenario folder
     scenario_folder = Path(args.result_data_folder, args.scenario_name)
-    if not any(scenario_folder.glob("runtime_params_*.json")):
-        parser.error(
-            f"No runtime_params_<run>.json files in '{scenario_folder}'. "
-            + "Run the scenario before archiving it.")
+    args.log_files = [f"{args.scenario_name}.log" + (f".{n}" if n else "")
+                      for n in args.log_numbers]
+    for name in args.log_files:
+        path = scenario_folder / name
+        if not path.is_file():
+            parser.error(f"No log file '{name}' in '{scenario_folder}'.")
 
     # Everything is logged
     args.log_level = "DEBUG"

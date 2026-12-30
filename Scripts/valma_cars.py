@@ -99,9 +99,9 @@ if __name__ == "__main__":
     log.debug('sys.path=' + str(sys.path))
     log.debug(utils.config.dump(args_dict))
     # Car ownership model uses neither EMME nor cost data
-    utils.config.write_runtime_params(
-        {**args_dict, "do_not_use_emme": True, "cost_data_file": None},
-        "cars")
+    log.write_run_params(utils.config.dump(
+        {**args_dict, "do_not_use_emme": True, "cost_data_file": None,
+         "run_name": "cars"}))
 
     if sys.version_info.major == 3:
         main(args)

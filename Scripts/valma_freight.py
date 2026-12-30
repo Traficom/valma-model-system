@@ -195,8 +195,9 @@ if __name__ == "__main__":
         "submodel": "koko_suomi",
         "do_not_use_emme": False,
         "separate_emme_scenarios": False,
+        "run_name": "freight",
     }
-    utils.config.write_runtime_params(run_params, "freight")
+    log.write_run_params(utils.config.dump(run_params))
     if sys.version_info.major == 3:
         main(args)
     else:
