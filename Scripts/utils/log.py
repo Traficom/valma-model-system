@@ -13,6 +13,14 @@ import logging.handlers
 #   - EMME 
 
 filename = None
+file_handler = None
+
+# Marks the model run parameters in log file, read when archiving
+RUN_PARAMS_MARKER = "RUNTIME_PARAMS="
+
+# Scripts that start a new log file, other scripts append to the latest one.
+ROTATING_SCRIPTS = ("valma_travel", "valma_cars", "valma_freight")
+OLD_LOG_COUNT = 20
 
 def initialize(args):
     # JSON logger for communicating with UI
@@ -30,21 +38,49 @@ def initialize(args):
             level=numeric_level, stream=sys.stdout, 
             format='%(asctime)s [%(levelname)s] %(message)s',
             datefmt='%Y-%m-%d %H:%M:%S',)
-    # Rotating file logger
+    # File logger
     scenario_name = (args.scenario_name
         if isinstance(args.scenario_name, str) else args.scenario_name[0])
     result_dir = Path(args.result_data_folder, scenario_name)
     result_dir.mkdir(parents=True, exist_ok=True)
-    global filename
+    global filename, file_handler
     filename = result_dir / f"{scenario_name}.log"
     fileFormat = logging.Formatter(
         '%(asctime)s [%(levelname)s] %(message)s', '%Y-%m-%d %H:%M:%S')
-    fileHandler = logging.handlers.TimedRotatingFileHandler(
-        filename, when="midnight", backupCount=7)
+    fileHandler = logging.handlers.RotatingFileHandler(
+        filename, backupCount=OLD_LOG_COUNT, encoding="utf-8", delay=True)
+    script = Path(sys.argv[0]).stem
+    rollover_error = None
+    if script in ROTATING_SCRIPTS and filename.exists():
+        try:
+            fileHandler.doRollover()
+        except OSError as err:
+            fileHandler.close()
+            raise
     fileHandler.setFormatter(fileFormat)
     fileHandler.setLevel(numeric_level)
     logger.addHandler(fileHandler)
     logger.setLevel(logging.DEBUG) # this has to match the lowest for different levels to work?
+    file_handler = fileHandler
+    if script in ROTATING_SCRIPTS:
+        _write_to_file(script)
+    if rollover_error is not None:
+        warn(f"Could not rename old log, appending to it: {rollover_error}")
+
+def write_run_params(params: str):
+    """Write parameters of a model run to log file.
+
+    Parameters
+    ----------
+    params : str
+        JSON dump of parameters, see `utils.config.dump()`
+    """
+    _write_to_file(RUN_PARAMS_MARKER + params)
+
+def _write_to_file(msg: str):
+    """Write message to log file only, regardless of log level."""
+    file_handler.handle(logging.makeLogRecord(
+        {"msg": msg, "levelname": "INFO"}))
 
 def debug(msg, *args, **kwargs):
     json = json_entry(msg, "DEBUG", *args, **kwargs)
