@@ -55,7 +55,8 @@ def initialize(args):
         try:
             fileHandler.doRollover()
         except OSError as err:
-            rollover_error = err
+            fileHandler.close()
+            raise
     fileHandler.setFormatter(fileFormat)
     fileHandler.setLevel(numeric_level)
     logger.addHandler(fileHandler)
