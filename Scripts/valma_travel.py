@@ -356,11 +356,11 @@ if __name__ == "__main__":
     log.info("GIT_PROVENANCE=" + git_provenance())
     log.debug('sys.version_info=' + str(sys.version_info[0]))
     log.debug('sys.path=' + str(sys.path))
-    json_dump = utils.config.dump(args_dict)
-    log.debug(json_dump)
-    p = Path(args.result_data_folder, args.scenario_name, "runtime_params.json")
-    with open(p, 'w') as file:
-        file.write(json_dump)
+    log.debug(utils.config.dump(args_dict))
+    utils.config.write_runtime_params(
+        args_dict,
+        BUSINESS_AND_OVERNIGHT_FOLDER
+        if args.long_dist_demand_forecast == "calc" else args.submodel)
 
     if sys.version_info.major == 3:
         main(args)

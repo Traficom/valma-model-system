@@ -41,6 +41,24 @@ def dump(args_dict: dict) -> str:
     return json.dumps(args_dump, indent=4)
 
 
+def write_runtime_params(args_dict: dict, run_name: str):
+    """Save parameters of a model run in scenario result folder.
+
+    Writes `runtime_params_<run_name>.json`, which is kept until the same
+    run is repeated.
+
+    Parameters
+    ----------
+    args_dict : dict
+        Parameters from argument parsing
+    run_name : str
+        Name separating the runs of a scenario, e.g., submodel name
+    """
+    folder = Path(args_dict["result_data_folder"], args_dict["scenario_name"])
+    path = folder / f"runtime_params_{run_name}.json"
+    path.write_text(dump(args_dict), encoding="utf-8")
+
+
 def create_config(config: dict) -> dict:
     """Create a configuration mapping with defaults applied.
 

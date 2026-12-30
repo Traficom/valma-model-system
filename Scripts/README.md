@@ -20,14 +20,20 @@ Both `--scenario-name` and `--result-data-folder` must be given on command line.
 
 The archive contains:
 
-- the zone data and cost data files
-- `runtime_params.json` and log files from the scenario result folder
-- the EMME scenarios
+- the zone data and cost data files of all model runs
+- `runtime_params_<run>.json` and log files from the scenario result folder
+- the EMME scenarios of all model runs, under
+  `emme_scenarios\<run>\<scenario title>`
 
-Input file paths, `SUBMODEL`, `EMME_PROJECT_FILE`, `FIRST_SCENARIO_ID` and
-`DO_NOT_USE_EMME` are read from the scenario's `runtime_params.json`,
-but can be overridden from command line.
-Exporting the EMME scenario requires running the script with EMME Python.
+Each model run saves its settings in `runtime_params_<run>.json`, where
+`<run>` is the submodel name, `business_and_overnight` (long-distance run),
+`freight` or `cars`. A repeated run replaces the file.
+The archive script reads all of these files, including those of runs
+which are no longer relevant, so delete such files before archiving.
+An EMME scenario used by several runs is exported only once,
+under the run name which is first alphabetically.
+`--emme-project-file` can be given if the EMME project has been moved.
+Exporting the EMME scenarios requires running the script with EMME Python.
 
 ## Configuring the model run with json
 
