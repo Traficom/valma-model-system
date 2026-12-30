@@ -189,6 +189,16 @@ if __name__ == "__main__":
         **{key.lower(): val for key, val in config.items()})
     args = parser.parse_args()
     log.initialize(args)
+        # Export settings that freight model uses for archiving
+    run_params = {
+        **vars(args),
+        "submodel": "koko_suomi",
+        "do_not_use_emme": False,
+        "separate_emme_scenarios": False,
+    }
+    p = Path(args.result_data_folder, args.scenario_name, "runtime_params.json")
+    with open(p, 'w') as file:
+        file.write(utils.config.dump(run_params))
     if sys.version_info.major == 3:
         main(args)
     else:
