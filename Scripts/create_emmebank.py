@@ -40,7 +40,7 @@ def create_emme_project(args):
             "regular_nodes": 120000,
             "links": 350000,
             "transit_lines": 29000,
-            "transit_segments": 700000,
+            "transit_segments": 900000,
         },
         "koko_suomi_kunta": {
             "centroids": 320,
