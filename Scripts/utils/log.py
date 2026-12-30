@@ -14,6 +14,10 @@ import logging.handlers
 
 filename = None
 
+# Scripts that start a new log file, other scripts append to the latest one.
+ROTATING_SCRIPTS = ("valma_travel", "valma_cars", "valma_freight")
+OLD_LOG_COUNT = 20
+
 def initialize(args):
     # JSON logger for communicating with UI
     logger = logging.getLogger()
@@ -30,7 +34,7 @@ def initialize(args):
             level=numeric_level, stream=sys.stdout, 
             format='%(asctime)s [%(levelname)s] %(message)s',
             datefmt='%Y-%m-%d %H:%M:%S',)
-    # Rotating file logger
+    # File logger
     scenario_name = (args.scenario_name
         if isinstance(args.scenario_name, str) else args.scenario_name[0])
     result_dir = Path(args.result_data_folder, scenario_name)
@@ -39,12 +43,25 @@ def initialize(args):
     filename = result_dir / f"{scenario_name}.log"
     fileFormat = logging.Formatter(
         '%(asctime)s [%(levelname)s] %(message)s', '%Y-%m-%d %H:%M:%S')
-    fileHandler = logging.handlers.TimedRotatingFileHandler(
-        filename, when="midnight", backupCount=7)
+    fileHandler = logging.handlers.RotatingFileHandler(
+        filename, backupCount=OLD_LOG_COUNT, encoding="utf-8", delay=True)
+    script = Path(sys.argv[0]).stem
+    rollover_error = None
+    if script in ROTATING_SCRIPTS and filename.exists():
+        try:
+            fileHandler.doRollover()
+        except OSError as err:
+            rollover_error = err
     fileHandler.setFormatter(fileFormat)
     fileHandler.setLevel(numeric_level)
     logger.addHandler(fileHandler)
     logger.setLevel(logging.DEBUG) # this has to match the lowest for different levels to work?
+    if script in ROTATING_SCRIPTS:
+        # Written to the file regardless of log level
+        fileHandler.handle(logging.makeLogRecord(
+            {"msg": script, "levelname": "INFO"}))
+    if rollover_error is not None:
+        warn(f"Could not rename old log, appending to it: {rollover_error}")
 
 def debug(msg, *args, **kwargs):
     json = json_entry(msg, "DEBUG", *args, **kwargs)
