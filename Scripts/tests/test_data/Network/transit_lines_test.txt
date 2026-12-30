@@ -324,7 +324,7 @@ a'Finnair-AY285-2' l   6 999.00  30.00 'AY285-EFJY'              3      0      0
    249881         dwt=>0   ttf=0   us1=50   us2=0   us3=0
    249870        lay=0.00
 c 'Finnair-AY285-2' first:         dwt=<0 hidden:    us1=0   us2=0   us3=0
-a'Helsingin-15-1' p   7   8.90  30.00 'Itakeskus-Keilaniemi'      0      0      0
+a'Helsingin-15-1' p   7   8.90  30.00 'Itakeskus-Keilaniemi'      1      0      0
   path=no
    831111      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
    249857      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
@@ -361,7 +361,7 @@ a'Helsingin-15-1' p   7   8.90  30.00 'Itakeskus-Keilaniemi'      0      0      
    249867      dwt=>0.01   ttf=0   us1=0   us2=0   us3=0
    249869        lay=0.00
 c 'Helsingin-15-1' first:      dwt=<0.01 hidden:    us1=0   us2=0   us3=0
-a'Helsingin-15-2' p   7   8.90  30.00 'Keilaniemi-Itakeskus'      0      0      0
+a'Helsingin-15-2' p   7   8.90  30.00 'Keilaniemi-Itakeskus'      1      0      0
   path=no
    249869      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
    249867      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
@@ -398,7 +398,7 @@ a'Helsingin-15-2' p   7   8.90  30.00 'Keilaniemi-Itakeskus'      0      0      
    249857         dwt=>0   ttf=0   us1=0   us2=0   us3=0
    831111        lay=0.00
 c 'Helsingin-15-2' first:         dwt=<0 hidden:    us1=0   us2=0   us3=0
-a'Helsingin-3-1' t   2   9.40  30.00 'Olympiaterminaali-Eira-Rautatieasema-Kallio-Meilahti'      0      0      0
+a'Helsingin-3-1' t   2   9.40  30.00 'Olympiaterminaali-Eira-Rautatieasema-Kallio-Meilahti'      1      0      0
   path=no
    249639      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
    249643      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
@@ -419,7 +419,7 @@ a'Helsingin-3-1' t   2   9.40  30.00 'Olympiaterminaali-Eira-Rautatieasema-Kalli
    141492      dwt=>0.01   ttf=0   us1=0   us2=0   us3=0
    167320        lay=0.00
 c 'Helsingin-3-1' first:      dwt=<0.01 hidden:    us1=0   us2=0   us3=0
-a'Helsingin-3-2' t   2   9.40  30.00 'Meilahti-Kallio-Rautatieasema-Eira-Olympiaterminaali'      0      0      0
+a'Helsingin-3-2' t   2   9.40  30.00 'Meilahti-Kallio-Rautatieasema-Eira-Olympiaterminaali'      1      0      0
   path=no
    167320      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
    141492      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
@@ -440,7 +440,7 @@ a'Helsingin-3-2' t   2   9.40  30.00 'Meilahti-Kallio-Rautatieasema-Eira-Olympia
    249643         dwt=>0   ttf=0   us1=0   us2=0   us3=0
    249639        lay=0.00
 c 'Helsingin-3-2' first:         dwt=<0 hidden:    us1=0   us2=0   us3=0
-a'Helsingin-400-1' g  10   9.60  30.00 'Kamppi-Martinlaakso-Vantaankoski'      0      0      0
+a'Helsingin-400-1' g  10   9.60  30.00 'Kamppi-Martinlaakso-Vantaankoski'      1      0      0
   path=no
    900152      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
    124641      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
@@ -478,7 +478,7 @@ a'Helsingin-400-1' g  10   9.60  30.00 'Kamppi-Martinlaakso-Vantaankoski'      0
    181117      dwt=>0.01   ttf=0   us1=0   us2=0   us3=0
    900048        lay=0.00
 c 'Helsingin-400-1' first:      dwt=<0.01 hidden:    us1=0   us2=0   us3=0
-a'Helsingin-400-2' g  10   9.60  30.00 'Vantaankoski-Martinlaakso-Kamppi'      0      0      0
+a'Helsingin-400-2' g  10   9.60  30.00 'Vantaankoski-Martinlaakso-Kamppi'      1      0      0
   path=no
    900048      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
    181117      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
@@ -517,7 +517,7 @@ a'Helsingin-400-2' g  10   9.60  30.00 'Vantaankoski-Martinlaakso-Kamppi'      0
    900152      dwt=>0.01   ttf=0   us1=0   us2=0   us3=0
    772048        lay=0.00
 c 'Helsingin-400-2' first:      dwt=<0.01 hidden:    us1=0   us2=0   us3=0
-a'Helsingin-71-1' b   1   8.40  30.00 'Rautatieasema-Malmi'      0      0      0
+a'Helsingin-71-1' b   1   8.40  30.00 'Rautatieasema-Malmi'      1      0      0
   path=no
    483846      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
    122319      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
@@ -553,7 +553,7 @@ a'Helsingin-71-1' b   1   8.40  30.00 'Rautatieasema-Malmi'      0      0      0
    140871      dwt=>0.01   ttf=0   us1=0   us2=0   us3=0
    151964        lay=0.00
 c 'Helsingin-71-1' first:      dwt=<0.01 hidden:    us1=0   us2=0   us3=0
-a'Helsingin-71-2' b   1   8.40  30.00 'Malmi-Rautatieasema'      0      0      0
+a'Helsingin-71-2' b   1   8.40  30.00 'Malmi-Rautatieasema'      1      0      0
   path=no
    151964      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
    140871      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
@@ -594,7 +594,7 @@ a'Helsingin-71-2' b   1   8.40  30.00 'Malmi-Rautatieasema'      0      0      0
    110994      dwt=>0.01   ttf=0   us1=0   us2=0   us3=0
    163486        lay=0.00
 c 'Helsingin-71-2' first:      dwt=<0.01 hidden:    us1=0   us2=0   us3=0
-a'Helsingin-M1-1' m   4   4.80  30.00 'Vuosaari-Kivenlahti'      0      0      0
+a'Helsingin-M1-1' m   4   4.80  30.00 'Vuosaari-Kivenlahti'      1      0      0
   path=no
    249528      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
    249529      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
@@ -624,7 +624,7 @@ a'Helsingin-M1-1' m   4   4.80  30.00 'Vuosaari-Kivenlahti'      0      0      0
    249549      dwt=>0.01   ttf=0   us1=0   us2=0   us3=0
    249550        lay=0.00
 c 'Helsingin-M1-1' first:      dwt=<0.01 hidden:    us1=0   us2=0   us3=0
-a'Helsingin-M1-2' m   4   4.80  30.00 'Kivenlahti-Vuosaari'      0      0      0
+a'Helsingin-M1-2' m   4   4.80  30.00 'Kivenlahti-Vuosaari'      1      0      0
   path=no
    249550      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
    249549      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
@@ -803,7 +803,7 @@ a'SESTO-FIHNK_sailio' O  24   1.00  30.00 'SESTO-FIHNK_sailio'    301      5  11
    834493      dwt=>0.01   ttf=0   us1=0   us2=0   us3=0
    834516        lay=0.00
 c 'SESTO-FIHNK_sailio' first:         dwt=<0 hidden:    us1=0   us2=0   us3=0
-a'VR-I' r   9 999.00  30.00 'Helsinki-Helsinki'       0      0      0
+a'VR-I' r   9 999.00  30.00 'Helsinki-Helsinki'       1      0      0
   path=no
    248067      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
    247442      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
@@ -900,7 +900,7 @@ a'VR-IC943-2' j   3 960.00  30.00 'Kupittaa-Helsinki'       1      0      0
    247442         dwt=>0   ttf=0   us1=0   us2=0   us3=0
    248067        lay=0.00
 c 'VR-IC943-2' first:         dwt=<0 hidden:    us1=0   us2=0   us3=0
-a'VR-P' r   9 999.00  30.00 'Helsinki-Helsinki'       0      0      0
+a'VR-P' r   9 999.00  30.00 'Helsinki-Helsinki'       1      0      0
   path=no
    248067      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
    247442      dwt=+0.01   ttf=0   us1=0   us2=0   us3=0
